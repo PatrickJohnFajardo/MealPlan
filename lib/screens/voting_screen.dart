@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/dish.dart';
+import '../models/meal_plan.dart';
+import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../widgets/dish_card.dart';
+import '../widgets/meal_loading_animation.dart';
 import '../widgets/vote_button.dart';
 import 'tally_screen.dart';
 
-/// The meal selection screen presenting Main Course and Side Dish on one unified screen,
+/// The meal planning screen presenting Main Course and Side Dish on one unified screen,
 /// with independent course controls plus global bottom controls.
 class VotingScreen extends ConsumerStatefulWidget {
-  const VotingScreen({super.key});
+  final PlanTier? initialTier;
+
+  const VotingScreen({super.key, this.initialTier});
 
   @override
   ConsumerState<VotingScreen> createState() => _VotingScreenState();
@@ -20,9 +25,15 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final activeTier = widget.initialTier ??
+        ref.watch(selectedTierProvider) ??
+        PlanTier.standard;
+    final activeChef = ref.watch(activeChefProvider);
+    final chefName = activeChef?.name ?? 'CHEF';
+
     final authAsync = ref.watch(authProvider);
-    final eligibleAsync = ref.watch(eligibleDishesProvider);
-    final existingVoteAsync = ref.watch(existingVoteProvider);
+    final eligibleAsync = ref.watch(eligibleDishesForTierProvider(activeTier));
+    final firestore = ref.watch(firestoreServiceProvider);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -30,15 +41,26 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
         child: authAsync.when(
           loading: () => _buildLoading(),
           error: (e, _) => _buildError('Authentication failed: $e'),
-          data: (uid) => eligibleAsync.when(
-            loading: () => _buildLoading(),
+          data: (_) => eligibleAsync.when(
+            loading: () => _buildLoading(message: 'FETCHING MENU OPTIONS'),
             error: (e, _) => _buildError('Failed to load menu: $e'),
-            data: (eligible) => existingVoteAsync.when(
-              loading: () => _buildLoading(),
-              error: (e, _) => _buildError('Failed to check status: $e'),
-              data: (existingVote) {
-                _initializeVoting(uid, eligible, existingVote);
-                return _buildVotingContent();
+            data: (eligible) => FutureBuilder<MealPlan?>(
+              future: firestore.getMealPlan(
+                date: firestore.todayString,
+                tier: activeTier,
+              ),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !_initialized) {
+                  return _buildLoading();
+                }
+                _initializePlanner(
+                  tier: activeTier,
+                  eligible: eligible,
+                  chefName: chefName,
+                  existingPlan: snapshot.data,
+                );
+                return _buildPlannerContent(activeTier, chefName);
               },
             ),
           ),
@@ -47,54 +69,104 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     );
   }
 
-  void _initializeVoting(
-    String uid,
-    List<Dish> eligible,
-    dynamic existingVote,
-  ) {
+  void _initializePlanner({
+    required PlanTier tier,
+    required List<Dish> eligible,
+    required String chefName,
+    MealPlan? existingPlan,
+  }) {
     if (_initialized) return;
     _initialized = true;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final notifier = ref.read(votingProvider.notifier);
-
-      if (existingVote != null) {
-        notifier.markAlreadyVoted(existingVote);
-      } else {
-        notifier.initialize(eligible, uid);
-      }
+      notifier.initializeForTier(
+        tier: tier,
+        eligibleDishes: eligible,
+        chefName: chefName,
+        existingPlan: existingPlan,
+      );
     });
   }
 
-  Widget _buildVotingContent() {
-    final votingState = ref.watch(votingProvider);
+  Widget _buildPlannerContent(PlanTier tier, String chefName) {
+    final state = ref.watch(votingProvider);
 
-    switch (votingState.step) {
+    switch (state.step) {
       case VotingStep.loading:
         return _buildLoading();
 
       case VotingStep.selectDish:
-        return _buildSingleScreen(votingState);
+        return _buildSingleScreen(tier, chefName, state);
 
       case VotingStep.submitting:
         return _buildLoading(message: 'LOCKING IN SELECTION');
 
       case VotingStep.submitted:
-        return _buildSubmitted(votingState);
+        return _buildSubmitted(tier, chefName, state);
 
       case VotingStep.error:
         return _buildError(
-          votingState.errorMessage ?? 'An unknown error occurred.',
+          state.errorMessage ?? 'An unknown error occurred.',
         );
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Top App Bar / Tier Info
+  // ---------------------------------------------------------------------------
+
+  Widget _buildTopBar(PlanTier tier, String chefName) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          IconButton(
+            icon: const Icon(Icons.arrow_back_ios, color: Colors.white, size: 18),
+            onPressed: () {
+              Navigator.of(context).maybePop();
+            },
+          ),
+          Column(
+            children: [
+              Text(
+                'TIER: ${tier.displayName.toUpperCase()}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 2.0,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'SESSION: $chefName',
+                style: const TextStyle(
+                  color: Colors.white54,
+                  fontSize: 10,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ],
+          ),
+          // Empty placeholder to balance the back arrow
+          const SizedBox(width: 48),
+        ],
+      ),
+    );
   }
 
   // ---------------------------------------------------------------------------
   // Single Screen: Independent Course Controls + Global Bottom Controls
   // ---------------------------------------------------------------------------
 
-  Widget _buildSingleScreen(VotingState votingState) {
+  Widget _buildSingleScreen(
+    PlanTier tier,
+    String chefName,
+    VotingState votingState,
+  ) {
     final hasAnyDish =
         votingState.currentMain != null || votingState.currentSide != null;
     final hasBothDishes =
@@ -110,7 +182,8 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Column(
                   children: [
-                    const Spacer(flex: 2),
+                    _buildTopBar(tier, chefName),
+                    const Spacer(flex: 1),
 
                     // ---- MAIN COURSE SECTION ----
                     _sectionHeader('MAIN COURSE'),
@@ -186,7 +259,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                       ],
                     ),
 
-                    const Spacer(flex: 3),
+                    const Spacer(flex: 2),
 
                     // ---- GLOBAL BOTTOM ACTION BUTTONS ----
                     if (!hasAnyDish) ...[
@@ -215,7 +288,10 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                               onPressed: hasBothDishes
                                   ? () => ref
                                       .read(votingProvider.notifier)
-                                      .lockIn()
+                                      .lockIn(
+                                        tierOverride: tier,
+                                        chefOverride: chefName,
+                                      )
                                   : null,
                               height: 52,
                             ),
@@ -224,7 +300,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                       ),
                     ],
 
-                    const SizedBox(height: 48),
+                    const SizedBox(height: 32),
                   ],
                 ),
               ),
@@ -258,13 +334,18 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
   // Submitted / Confirmation
   // ---------------------------------------------------------------------------
 
-  Widget _buildSubmitted(VotingState votingState) {
+  Widget _buildSubmitted(
+    PlanTier tier,
+    String chefName,
+    VotingState votingState,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Spacer(flex: 3),
+          _buildTopBar(tier, chefName),
+          const Spacer(flex: 2),
 
           Container(
             width: 64,
@@ -291,44 +372,54 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
               );
             },
             child: const Text(
-              'SELECTION LOCKED IN',
+              'MEAL PLAN LOCKED IN',
               style: TextStyle(
                 color: Colors.white,
-                fontSize: 20,
+                fontSize: 18,
                 fontWeight: FontWeight.w700,
-                letterSpacing: 4.0,
+                letterSpacing: 3.0,
               ),
             ),
           ),
 
-          const SizedBox(height: 48),
+          const SizedBox(height: 8),
+
+          Text(
+            'TIER: ${tier.displayName.toUpperCase()}  |  BY: $chefName',
+            style: const TextStyle(
+              color: Colors.white54,
+              fontSize: 11,
+              letterSpacing: 1.5,
+            ),
+          ),
+
+          const SizedBox(height: 36),
 
           // Summary
           _summaryRow('MAIN', votingState.currentMain?.name ?? '-'),
           const SizedBox(height: 12),
           _summaryRow('SIDE', votingState.currentSide?.name ?? '-'),
 
-          const Spacer(flex: 3),
+          const Spacer(flex: 2),
 
           VoteButton(
-            label: 'RESET (TESTING)',
-            onPressed: () async {
-              final uid = await ref.read(authProvider.future);
-              await ref.read(firestoreServiceProvider).deleteTodayVote(uid);
-              ref.invalidate(existingVoteProvider);
-              _initialized = false;
-              ref.read(votingProvider.notifier).resetToVoteAgain();
+            label: 'RETURN TO TIERS',
+            isFilled: true,
+            onPressed: () {
+              ref.invalidate(todayAllMealPlansProvider);
+              Navigator.of(context).maybePop();
             },
+            height: 48,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
-          const Text(
-            'You may make a new selection tomorrow.',
-            style: TextStyle(
-              color: Colors.white38,
-              fontSize: 13,
-              letterSpacing: 1.0,
-            ),
+          VoteButton(
+            label: 'UNLOCK / RE-PLAN',
+            onPressed: () async {
+              await ref.read(votingProvider.notifier).unlockMealPlan();
+              ref.invalidate(todayAllMealPlansProvider);
+            },
+            height: 44,
           ),
 
           const SizedBox(height: 32),
@@ -371,31 +462,10 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildLoading({String? message}) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(
-              color: Colors.white,
-              strokeWidth: 1.5,
-            ),
-          ),
-          if (message != null) ...[
-            const SizedBox(height: 24),
-            Text(
-              message,
-              style: const TextStyle(
-                color: Colors.white54,
-                fontSize: 12,
-                letterSpacing: 3.0,
-              ),
-            ),
-          ],
-        ],
-      ),
+    return MealLoadingAnimation(
+      message: message,
+      width: 200,
+      height: 120,
     );
   }
 
@@ -428,6 +498,14 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                 fontSize: 13,
                 height: 1.6,
               ),
+            ),
+            const SizedBox(height: 24),
+            VoteButton(
+              label: 'RETURN TO TIERS',
+              onPressed: () {
+                Navigator.of(context).maybePop();
+              },
+              height: 44,
             ),
           ],
         ),

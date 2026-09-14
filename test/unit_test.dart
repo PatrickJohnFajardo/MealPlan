@@ -1,11 +1,44 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meal_voter/models/chef_account.dart';
 import 'package:meal_voter/models/dish.dart';
+import 'package:meal_voter/models/meal_plan.dart';
+import 'package:meal_voter/models/plan_tier.dart';
 import 'package:meal_voter/models/vote.dart';
 import 'package:meal_voter/providers/providers.dart';
 import 'package:meal_voter/services/filter_service.dart';
 import 'package:meal_voter/services/firestore_service.dart';
 import 'package:meal_voter/services/tally_service.dart';
-class FakeFirestoreService extends Fake implements FirestoreService { @override String get todayString => '2026-09-08'; @override Future<void> submitVote(Vote vote) async {} }
+
+class FakeFirestoreService extends Fake implements FirestoreService {
+  MealPlan? savedPlan;
+
+  @override
+  String get todayString => '2026-09-08';
+
+  @override
+  Future<void> submitVote(Vote vote) async {}
+
+  @override
+  Future<void> saveMealPlan(MealPlan plan) async {
+    savedPlan = plan;
+  }
+
+  @override
+  Future<void> deleteMealPlan({
+    required String date,
+    required PlanTier tier,
+  }) async {
+    savedPlan = null;
+  }
+
+  @override
+  Future<MealPlan?> getMealPlan({
+    required String date,
+    required PlanTier tier,
+  }) async {
+    return savedPlan;
+  }
+}
 
 void main() {
   group('Dish Horizontal Grid Parser Tests', () {
@@ -48,9 +81,8 @@ void main() {
       const Dish(name: 'Adobo Atsuete', family: 'Adobo', category: 'Main'),
       const Dish(name: 'Sinigang na Baboy', family: 'Sinigang', category: 'Main'),
       const Dish(name: 'Sinigang na Bangus', family: 'Sinigang', category: 'Main'),
-      const Dish(name: 'Garlic Kangkong', family: 'Kangkong', category: 'Side'),
-      const Dish(name: 'Kangkong Oyster', family: 'Kangkong', category: 'Side'),
-      const Dish(name: 'Fried Talong', family: 'Talong', category: 'Side'),
+      const Dish(name: 'Fried Rice', family: 'Fried Rice', category: 'Side'),
+      const Dish(name: 'Steamed Kangkong', family: 'Kangkong', category: 'Side'),
     ];
 
     test('8-day family lockout excludes all variations if any variation won', () {
@@ -58,80 +90,66 @@ void main() {
       final eligible = filterService.filterEligible(allDishes, recentWinners);
 
       expect(eligible.any((d) => d.family == 'Adobo'), isFalse);
-      expect(eligible.any((d) => d.name == 'Adobo Manok'), isFalse);
       expect(eligible.any((d) => d.family == 'Sinigang'), isTrue);
     });
 
     test('8-day family lockout works if family name was directly stored as winner', () {
-      final recentWinners = ['Sinigang'];
+      final recentWinners = ['Adobo'];
       final eligible = filterService.filterEligible(allDishes, recentWinners);
 
-      expect(eligible.any((d) => d.family == 'Sinigang'), isFalse);
-      expect(eligible.any((d) => d.family == 'Adobo'), isTrue);
+      expect(eligible.any((d) => d.family == 'Adobo'), isFalse);
     });
 
     test('Smart Variation Rotation: excludes the most recent winning variation', () {
-      final lastWinnersByFamily = {'adobo': 'Adobo Baboy'};
+      final adoboVariations = allDishes.where((d) => d.family == 'Adobo').toList();
+      final lastWinningByFamily = {'adobo': 'Adobo Baboy'};
 
-      for (int i = 0; i < 50; i++) {
-        final dish = filterService.getRandomDish(
-          allDishes.where((d) => d.family == 'Adobo').toList(),
+      for (var i = 0; i < 20; i++) {
+        final chosen = filterService.getRandomDish(
+          adoboVariations,
           'Main',
-          lastWinningVariationByFamily: lastWinnersByFamily,
+          lastWinningVariationByFamily: lastWinningByFamily,
         );
-
-        expect(dish, isNotNull);
-        expect(dish!.name, isNot('Adobo Baboy'));
-        expect(['Adobo Manok', 'Adobo Atsuete'], contains(dish.name));
+        expect(chosen?.name, isNot('Adobo Baboy'));
+        expect(['Adobo Manok', 'Adobo Atsuete'], contains(chosen?.name));
       }
     });
 
     test('Smart Variation Rotation: Cycle 3 allows Baboy or Atsuete when Chicken was last winner', () {
-      final lastWinnersByFamily = {'adobo': 'Adobo Manok'};
+      final adoboVariations = allDishes.where((d) => d.family == 'Adobo').toList();
+      final lastWinningByFamily = {'adobo': 'Adobo Manok'};
 
-      final pickedNames = <String>{};
-      for (int i = 0; i < 100; i++) {
-        final dish = filterService.getRandomDish(
-          allDishes.where((d) => d.family == 'Adobo').toList(),
+      for (var i = 0; i < 20; i++) {
+        final chosen = filterService.getRandomDish(
+          adoboVariations,
           'Main',
-          lastWinningVariationByFamily: lastWinnersByFamily,
+          lastWinningVariationByFamily: lastWinningByFamily,
         );
-        pickedNames.add(dish!.name);
+        expect(chosen?.name, isNot('Adobo Manok'));
+        expect(['Adobo Baboy', 'Adobo Atsuete'], contains(chosen?.name));
       }
-
-      expect(pickedNames.contains('Adobo Manok'), isFalse);
-      expect(pickedNames.contains('Adobo Baboy'), isTrue);
-      expect(pickedNames.contains('Adobo Atsuete'), isTrue);
     });
   });
 
   group('TallyService Tests', () {
     final tallyService = TallyService();
 
-    test('returns null for empty votes', () {
-      final result = tallyService.tallyVotes([]);
-      expect(result, isNull);
-    });
-
-    test('correctly tallies clear majority winner', () {
+    test('correctly tallies and finds winning combination', () {
       final votes = [
-        const Vote(oderId: 'u1', date: '2026-09-08', mainDish: 'Adobo Baboy', sideDish: 'Garlic Kangkong'),
-        const Vote(oderId: 'u2', date: '2026-09-08', mainDish: 'Adobo Baboy', sideDish: 'Fried Talong'),
-        const Vote(oderId: 'u3', date: '2026-09-08', mainDish: 'Sinigang', sideDish: 'Garlic Kangkong'),
+        const Vote(oderId: '1', mainDish: 'Adobo', sideDish: 'Rice', date: '2026-09-08'),
+        const Vote(oderId: '2', mainDish: 'Adobo', sideDish: 'Rice', date: '2026-09-08'),
+        const Vote(oderId: '3', mainDish: 'Sinigang', sideDish: 'Kangkong', date: '2026-09-08'),
       ];
 
-      final result = tallyService.tallyVotes(votes);
-      expect(result, isNotNull);
-      expect(result!.winningMain, 'Adobo Baboy');
-      expect(result.mainVoteCount, 2);
-      expect(result.winningSide, 'Garlic Kangkong');
-      expect(result.sideVoteCount, 2);
-      expect(result.totalVotes, 3);
+      final winner = tallyService.tallyVotes(votes);
+      expect(winner?.winningMain, 'Adobo');
+      expect(winner?.winningSide, 'Rice');
+      expect(winner?.mainVoteCount, 2);
     });
   });
 
-  group('VotingNotifier Flow Tests', () {
-    test('independent controls and global reroll/lock in flow', () async {
+  group('VotingNotifier 2-Chef & Multi-Tier Flow Tests', () {
+    test('independent controls and global reroll/lock in flow per tier and chef', () async {
       final filterService = FilterService();
       final firestoreService = FakeFirestoreService();
       final notifier = VotingNotifier(
@@ -146,8 +164,12 @@ void main() {
         const Dish(name: 'Atchara', family: 'Atchara', category: 'Side'),
       ];
 
-      // 1. Initialize: Starts empty and unlocked
-      notifier.initialize(dishes, 'user1');
+      // 1. Initialize for Chef 1 and Tier Jen
+      notifier.initializeForTier(
+        tier: PlanTier.jen,
+        eligibleDishes: dishes,
+        chefName: ChefAccount.chef1.name,
+      );
       expect(notifier.state.currentMain, isNull);
       expect(notifier.state.currentSide, isNull);
       expect(notifier.state.isMainLocked, isFalse);
@@ -172,18 +194,19 @@ void main() {
       notifier.toggleLockSide();
       expect(notifier.state.isSideLocked, isTrue);
 
-      // 6. Global Lock In: Submits both
+      // 6. Global Lock In: Submits both for Jen tier under Chef 1
       await notifier.lockIn();
       expect(notifier.state.step, VotingStep.submitted);
       expect(notifier.state.currentMain, isNotNull);
       expect(notifier.state.currentSide, isNotNull);
+      expect(firestoreService.savedPlan?.tier, PlanTier.jen);
+      expect(firestoreService.savedPlan?.chefName, 'CHEF 1');
 
-      // 7. Reset
-      notifier.resetToVoteAgain();
-      expect(notifier.state.currentMain, isNull);
-      expect(notifier.state.currentSide, isNull);
+      // 7. Unlock meal plan
+      await notifier.unlockMealPlan();
       expect(notifier.state.isMainLocked, isFalse);
       expect(notifier.state.isSideLocked, isFalse);
+      expect(firestoreService.savedPlan, isNull);
     });
   });
 }

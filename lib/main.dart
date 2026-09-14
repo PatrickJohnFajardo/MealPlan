@@ -3,12 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_options.dart';
-import 'screens/voting_screen.dart';
+import 'providers/providers.dart';
+import 'screens/chef_login_screen.dart';
+import 'screens/tier_selection_screen.dart';
 
-/// Entry point for the Employee Meal Voting App.
-///
-/// Initializes Firebase, sets the strict monochrome theme, and launches
-/// the voting screen.
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
@@ -28,16 +26,16 @@ void main() async {
     systemNavigationBarIconBrightness: Brightness.light,
   ));
 
-  runApp(const ProviderScope(child: MealVoterApp()));
+  runApp(const ProviderScope(child: MealPlannerApp()));
 }
 
-class MealVoterApp extends StatelessWidget {
-  const MealVoterApp({super.key});
+class MealPlannerApp extends StatelessWidget {
+  const MealPlannerApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Meal Selection',
+      title: 'Chef Meal Planner',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
@@ -60,7 +58,20 @@ class MealVoterApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const VotingScreen(),
+      home: const ChefAppRoot(),
     );
+  }
+}
+
+class ChefAppRoot extends ConsumerWidget {
+  const ChefAppRoot({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeChef = ref.watch(activeChefProvider);
+    if (activeChef == null) {
+      return const ChefLoginScreen();
+    }
+    return const TierSelectionScreen();
   }
 }

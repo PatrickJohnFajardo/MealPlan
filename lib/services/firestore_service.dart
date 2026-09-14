@@ -1,12 +1,15 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
+import '../models/meal_plan.dart';
+import '../models/plan_tier.dart';
 import '../models/vote.dart';
 
-/// Handles all Firestore read/write operations for votes and winning meals.
+/// Handles all Firestore read/write operations for meal plans, votes, and lockout history.
 ///
 /// Collections:
-/// - `votes`: Individual employee votes. Document ID = `{uid}_{date}`.
-/// - `winning_meals`: Daily winning combos. Document ID = `{date}`.
+/// - `meal_plans`: Chef locked-in daily meal plans per tier. Document ID = `{date}_{tier}`.
+/// - `winning_meals`: Daily winning combos for 8-day lockout. Document ID = `{date}_{tier}` or `{date}`.
+/// - `votes`: (Legacy) Individual employee votes. Document ID = `{uid}_{date}`.
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
@@ -16,21 +19,76 @@ class FirestoreService {
   String get todayString => _dateFmt.format(DateTime.now());
 
   // ---------------------------------------------------------------------------
-  // Winning Meals
+  // Chef Meal Plans (Jen, Standard, Premium)
+  // ---------------------------------------------------------------------------
+
+  /// Saves or updates the locked-in meal plan for a specific date and tier.
+  Future<void> saveMealPlan(MealPlan plan) async {
+    final docId = '${plan.date}_${plan.tier.name}';
+    await _db.collection('meal_plans').doc(docId).set(plan.toFirestore());
+
+    // Also record in winning_meals for 8-day lockout tracking
+    await _db.collection('winning_meals').doc(docId).set({
+      'date': plan.date,
+      'tier': plan.tier.name,
+      'mainDish': plan.mainDish,
+      'sideDish': plan.sideDish,
+      'chefName': plan.chefName,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Retrieves the meal plan for a specific date and tier, if one exists.
+  Future<MealPlan?> getMealPlan({
+    required String date,
+    required PlanTier tier,
+  }) async {
+    final docId = '${date}_${tier.name}';
+    final doc = await _db.collection('meal_plans').doc(docId).get();
+    if (!doc.exists || doc.data() == null) return null;
+    return MealPlan.fromFirestore(doc.data()!);
+  }
+
+  /// Retrieves all meal plans locked in for a specific date.
+  Future<List<MealPlan>> getAllMealPlansForDate(String date) async {
+    final snapshot = await _db
+        .collection('meal_plans')
+        .where('date', isEqualTo: date)
+        .get();
+
+    return snapshot.docs
+        .map((doc) => MealPlan.fromFirestore(doc.data()))
+        .toList();
+  }
+
+  /// Deletes a locked-in meal plan (for unlocking or re-planning).
+  Future<void> deleteMealPlan({
+    required String date,
+    required PlanTier tier,
+  }) async {
+    final docId = '${date}_${tier.name}';
+    await _db.collection('meal_plans').doc(docId).delete();
+    await _db.collection('winning_meals').doc(docId).delete();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lockout / History Tracking
   // ---------------------------------------------------------------------------
 
   /// Fetches the dish and family names that won in the last 8 calendar days.
-  ///
-  /// Returns a flat list containing both winning dish names and family names
-  /// so the 8-day lockout can exclude entire dish families.
-  Future<List<String>> getRecentWinningDishNames() async {
+  Future<List<String>> getRecentWinningDishNames({PlanTier? tier}) async {
     final cutoff = DateTime.now().subtract(const Duration(days: 8));
     final cutoffStr = _dateFmt.format(cutoff);
 
-    final snapshot = await _db
+    Query<Map<String, dynamic>> query = _db
         .collection('winning_meals')
-        .where('date', isGreaterThanOrEqualTo: cutoffStr)
-        .get();
+        .where('date', isGreaterThanOrEqualTo: cutoffStr);
+
+    if (tier != null) {
+      query = query.where('tier', isEqualTo: tier.name);
+    }
+
+    final snapshot = await query.get();
 
     final names = <String>[];
     for (final doc in snapshot.docs) {
@@ -44,9 +102,6 @@ class FirestoreService {
   }
 
   /// Fetches the most recent winning variation for each dish family.
-  ///
-  /// Used to rotate variations across weeks (e.g. If Adobo Baboy won last time,
-  /// exclude it on the next cycle so Adobo Manok or Atsuete is chosen).
   Future<Map<String, String>> getMostRecentWinningVariationsByFamily() async {
     final cutoff = DateTime.now().subtract(const Duration(days: 60));
     final cutoffStr = _dateFmt.format(cutoff);
@@ -100,25 +155,20 @@ class FirestoreService {
   }
 
   // ---------------------------------------------------------------------------
-  // Votes
+  // Legacy Votes Support
   // ---------------------------------------------------------------------------
 
-  /// Submits a vote for the current user. Uses a composite document ID
-  /// (`{uid}_{date}`) to enforce one vote per user per day at the
-  /// Firestore level.
   Future<void> submitVote(Vote vote) async {
     final docId = '${vote.oderId}_${vote.date}';
     await _db.collection('votes').doc(docId).set(vote.toFirestore());
   }
 
-  /// Checks whether the given user has already voted today.
   Future<bool> hasVotedToday(String uid) async {
     final docId = '${uid}_$todayString';
     final doc = await _db.collection('votes').doc(docId).get();
     return doc.exists;
   }
 
-  /// Retrieves the user's vote for today, if it exists.
   Future<Vote?> getTodayVote(String uid) async {
     final docId = '${uid}_$todayString';
     final doc = await _db.collection('votes').doc(docId).get();
@@ -126,7 +176,6 @@ class FirestoreService {
     return Vote.fromFirestore(doc.data()!);
   }
 
-  /// Fetches all votes for a given date string ("yyyy-MM-dd").
   Future<List<Vote>> getVotesForDate(String date) async {
     final snapshot = await _db
         .collection('votes')
@@ -138,7 +187,6 @@ class FirestoreService {
         .toList();
   }
 
-  /// Deletes today's vote for this user (convenient for testing/development).
   Future<void> deleteTodayVote(String uid) async {
     final docId = '${uid}_$todayString';
     await _db.collection('votes').doc(docId).delete();

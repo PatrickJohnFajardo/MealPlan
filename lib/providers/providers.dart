@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/chef_account.dart';
 import '../models/dish.dart';
+import '../models/meal_plan.dart';
+import '../models/plan_tier.dart';
 import '../models/vote.dart';
 import '../services/auth_service.dart';
 import '../services/filter_service.dart';
@@ -20,7 +23,17 @@ final filterServiceProvider =
 final tallyServiceProvider = Provider<TallyService>((ref) => TallyService());
 
 // -----------------------------------------------------------------------------
-// Authentication
+// Chef Session & Tier Navigation State
+// -----------------------------------------------------------------------------
+
+/// Active logged-in Chef account (Chef 1 or Chef 2)
+final activeChefProvider = StateProvider<ChefAccount?>((ref) => null);
+
+/// Currently selected tier ("Jen", "Standard", "Premium")
+final selectedTierProvider = StateProvider<PlanTier?>((ref) => null);
+
+// -----------------------------------------------------------------------------
+// Authentication (Anonymous for Firebase rules)
 // -----------------------------------------------------------------------------
 
 final authProvider = FutureProvider<String>((ref) async {
@@ -29,12 +42,20 @@ final authProvider = FutureProvider<String>((ref) async {
 });
 
 // -----------------------------------------------------------------------------
-// Master Menu (Google Sheets)
+// Menu Providers (Google Sheets per Tier)
 // -----------------------------------------------------------------------------
 
+/// Master menu for legacy or fallback
 final masterMenuProvider = FutureProvider<List<Dish>>((ref) async {
   final sheetService = ref.read(sheetServiceProvider);
   return sheetService.fetchMenu();
+});
+
+/// Menu dishes for a specific plan tier (Jen, Standard, Premium)
+final tierMenuProvider =
+    FutureProvider.family<List<Dish>, PlanTier>((ref, tier) async {
+  final sheetService = ref.read(sheetServiceProvider);
+  return sheetService.fetchMenuForTier(tier);
 });
 
 // -----------------------------------------------------------------------------
@@ -46,10 +67,6 @@ final recentWinnersProvider = FutureProvider<List<String>>((ref) async {
   return firestoreService.getRecentWinningDishNames();
 });
 
-// -----------------------------------------------------------------------------
-// Recent Winning Variations (Cycle-to-Cycle Rotation)
-// -----------------------------------------------------------------------------
-
 final recentWinningVariationsProvider =
     FutureProvider<Map<String, String>>((ref) async {
   final firestoreService = ref.read(firestoreServiceProvider);
@@ -57,18 +74,39 @@ final recentWinningVariationsProvider =
 });
 
 // -----------------------------------------------------------------------------
-// Filtered / Eligible Dishes
+// Eligible Dishes for a Tier
 // -----------------------------------------------------------------------------
 
-final eligibleDishesProvider = FutureProvider<List<Dish>>((ref) async {
-  final allDishes = await ref.watch(masterMenuProvider.future);
+final eligibleDishesForTierProvider =
+    FutureProvider.family<List<Dish>, PlanTier>((ref, tier) async {
+  final allDishes = await ref.watch(tierMenuProvider(tier).future);
   final recentWinners = await ref.watch(recentWinnersProvider.future);
   final filterService = ref.read(filterServiceProvider);
   return filterService.filterEligible(allDishes, recentWinners);
 });
 
 // -----------------------------------------------------------------------------
-// Existing Vote Check
+// Today's Locked-in Meal Plans for All Tiers
+// -----------------------------------------------------------------------------
+
+final todayAllMealPlansProvider =
+    FutureProvider<Map<PlanTier, MealPlan?>>((ref) async {
+  final firestoreService = ref.read(firestoreServiceProvider);
+  final today = firestoreService.todayString;
+  final plans = await firestoreService.getAllMealPlansForDate(today);
+  final map = <PlanTier, MealPlan?>{
+    PlanTier.jen: null,
+    PlanTier.standard: null,
+    PlanTier.premium: null,
+  };
+  for (final p in plans) {
+    map[p.tier] = p;
+  }
+  return map;
+});
+
+// -----------------------------------------------------------------------------
+// Legacy Existing Vote Check
 // -----------------------------------------------------------------------------
 
 final existingVoteProvider = FutureProvider<Vote?>((ref) async {
@@ -78,7 +116,7 @@ final existingVoteProvider = FutureProvider<Vote?>((ref) async {
 });
 
 // -----------------------------------------------------------------------------
-// Voting State & Notifier (Independent + Global Controls)
+// Voting & Meal Planning State Notifier
 // -----------------------------------------------------------------------------
 
 enum VotingStep {
@@ -91,19 +129,23 @@ enum VotingStep {
 
 class VotingState {
   final VotingStep step;
+  final PlanTier? tier;
   final Dish? currentMain;
   final Dish? currentSide;
   final bool isMainLocked;
   final bool isSideLocked;
   final String? errorMessage;
+  final MealPlan? savedPlan;
 
   const VotingState({
     this.step = VotingStep.loading,
+    this.tier,
     this.currentMain,
     this.currentSide,
     this.isMainLocked = false,
     this.isSideLocked = false,
     this.errorMessage,
+    this.savedPlan,
   });
 
   Dish? get currentDish => currentMain;
@@ -112,19 +154,23 @@ class VotingState {
 
   VotingState copyWith({
     VotingStep? step,
+    PlanTier? tier,
     Dish? currentMain,
     Dish? currentSide,
     bool? isMainLocked,
     bool? isSideLocked,
     String? errorMessage,
+    MealPlan? savedPlan,
   }) {
     return VotingState(
       step: step ?? this.step,
+      tier: tier ?? this.tier,
       currentMain: currentMain ?? this.currentMain,
       currentSide: currentSide ?? this.currentSide,
       isMainLocked: isMainLocked ?? this.isMainLocked,
       isSideLocked: isSideLocked ?? this.isSideLocked,
       errorMessage: errorMessage ?? this.errorMessage,
+      savedPlan: savedPlan ?? this.savedPlan,
     );
   }
 }
@@ -133,7 +179,8 @@ class VotingNotifier extends StateNotifier<VotingState> {
   final FilterService _filterService;
   final FirestoreService _firestoreService;
   List<Dish> _eligibleDishes = [];
-  String _uid = '';
+  String _chefName = 'Chef';
+  PlanTier _tier = PlanTier.standard;
   Map<String, String> _recentWinningVariations = {};
 
   final Set<String> _seenMains = {};
@@ -146,28 +193,69 @@ class VotingNotifier extends StateNotifier<VotingState> {
         _firestoreService = firestoreService,
         super(const VotingState());
 
+  /// Initializes planner for a specific tier, dishes, and chef
+  void initializeForTier({
+    required PlanTier tier,
+    required List<Dish> eligibleDishes,
+    required String chefName,
+    Map<String, String>? recentWinningVariations,
+    MealPlan? existingPlan,
+  }) {
+    _tier = tier;
+    _eligibleDishes = eligibleDishes;
+    _chefName = chefName;
+    _recentWinningVariations = recentWinningVariations ?? {};
+    _seenMains.clear();
+    _seenSides.clear();
+
+    if (existingPlan != null) {
+      state = VotingState(
+        step: VotingStep.submitted,
+        tier: tier,
+        currentMain: Dish(
+          name: existingPlan.mainDish,
+          family: '',
+          category: 'Main',
+        ),
+        currentSide: Dish(
+          name: existingPlan.sideDish,
+          family: '',
+          category: 'Side',
+        ),
+        isMainLocked: true,
+        isSideLocked: true,
+        savedPlan: existingPlan,
+      );
+    } else {
+      state = VotingState(
+        step: VotingStep.selectDish,
+        tier: tier,
+        currentMain: null,
+        currentSide: null,
+        isMainLocked: false,
+        isSideLocked: false,
+      );
+    }
+  }
+
+  /// Legacy initialize
   void initialize(
     List<Dish> eligibleDishes,
     String uid, {
     Map<String, String>? recentWinningVariations,
   }) {
-    _eligibleDishes = eligibleDishes;
-    _uid = uid;
-    _recentWinningVariations = recentWinningVariations ?? {};
-    _seenMains.clear();
-    _seenSides.clear();
-    state = const VotingState(
-      step: VotingStep.selectDish,
-      currentMain: null,
-      currentSide: null,
-      isMainLocked: false,
-      isSideLocked: false,
+    initializeForTier(
+      tier: PlanTier.standard,
+      eligibleDishes: eligibleDishes,
+      chefName: uid,
+      recentWinningVariations: recentWinningVariations,
     );
   }
 
   void markAlreadyVoted(Vote existingVote) {
     state = VotingState(
       step: VotingStep.submitted,
+      tier: _tier,
       currentMain: Dish(
         name: existingVote.mainDish,
         family: '',
@@ -186,8 +274,9 @@ class VotingNotifier extends StateNotifier<VotingState> {
   void resetToVoteAgain() {
     _seenMains.clear();
     _seenSides.clear();
-    state = const VotingState(
+    state = VotingState(
       step: VotingStep.selectDish,
+      tier: _tier,
       currentMain: null,
       currentSide: null,
       isMainLocked: false,
@@ -274,45 +363,67 @@ class VotingNotifier extends StateNotifier<VotingState> {
     rerollBoth();
   }
 
-  /// Locks in both and submits the final meal selection.
-  Future<void> lockIn() async {
+  /// Locks in meal plan for the current tier and chef.
+  Future<void> lockIn({PlanTier? tierOverride, String? chefOverride}) async {
     final mainDish = state.currentMain;
     final sideDish = state.currentSide;
     if (mainDish == null || sideDish == null) return;
 
-    state = VotingState(
+    final targetTier = tierOverride ?? _tier;
+    final chefName = chefOverride ?? _chefName;
+
+    state = state.copyWith(
       step: VotingStep.submitting,
-      currentMain: mainDish,
-      currentSide: sideDish,
       isMainLocked: true,
       isSideLocked: true,
     );
 
     try {
-      final vote = Vote(
-        oderId: _uid,
+      final plan = MealPlan(
+        date: _firestoreService.todayString,
+        tier: targetTier,
         mainDish: mainDish.name,
         sideDish: sideDish.name,
-        date: _firestoreService.todayString,
+        chefName: chefName,
+        lockedAt: DateTime.now(),
       );
 
-      await _firestoreService.submitVote(vote);
+      await _firestoreService.saveMealPlan(plan);
 
       state = VotingState(
         step: VotingStep.submitted,
+        tier: targetTier,
         currentMain: mainDish,
         currentSide: sideDish,
         isMainLocked: true,
         isSideLocked: true,
+        savedPlan: plan,
       );
     } catch (e) {
-      state = VotingState(
+      state = state.copyWith(
         step: VotingStep.error,
-        currentMain: mainDish,
-        currentSide: sideDish,
-        isMainLocked: state.isMainLocked,
-        isSideLocked: state.isSideLocked,
-        errorMessage: 'Failed to lock in selection: ',
+        errorMessage: 'Failed to lock in selection: $e',
+      );
+    }
+  }
+
+  /// Unlocks the meal plan for re-planning
+  Future<void> unlockMealPlan() async {
+    try {
+      await _firestoreService.deleteMealPlan(
+        date: _firestoreService.todayString,
+        tier: _tier,
+      );
+      state = state.copyWith(
+        step: VotingStep.selectDish,
+        isMainLocked: false,
+        isSideLocked: false,
+        savedPlan: null,
+      );
+    } catch (e) {
+      state = state.copyWith(
+        step: VotingStep.error,
+        errorMessage: 'Failed to unlock meal plan: $e',
       );
     }
   }
