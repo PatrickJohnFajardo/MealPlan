@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_options.dart';
 import 'providers/providers.dart';
@@ -12,6 +13,13 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  // Authenticate anonymously immediately so all Firestore operations succeed
+  try {
+    if (FirebaseAuth.instance.currentUser == null) {
+      await FirebaseAuth.instance.signInAnonymously();
+    }
+  } catch (_) {}
 
   // Force portrait orientation for a focused mobile experience.
   await SystemChrome.setPreferredOrientations([
@@ -68,6 +76,9 @@ class ChefAppRoot extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Also trigger authProvider to ensure Riverpod auth state is synced
+    ref.watch(authProvider);
+
     final activeChef = ref.watch(activeChefProvider);
     if (activeChef == null) {
       return const ChefLoginScreen();

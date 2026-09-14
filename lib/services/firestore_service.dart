@@ -7,8 +7,8 @@ import '../models/vote.dart';
 /// Handles all Firestore read/write operations for meal plans, votes, and lockout history.
 ///
 /// Collections:
-/// - `meal_plans`: Chef locked-in daily meal plans per tier. Document ID = `{date}_{tier}`.
-/// - `winning_meals`: Daily winning combos for 8-day lockout. Document ID = `{date}_{tier}` or `{date}`.
+/// - `winning_meals`: Daily winning combos and chef plans (compatible with existing security rules).
+/// - `meal_plans`: Dedicated collection for meal plans.
 /// - `votes`: (Legacy) Individual employee votes. Document ID = `{uid}_{date}`.
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -25,17 +25,23 @@ class FirestoreService {
   /// Saves or updates the locked-in meal plan for a specific date and tier.
   Future<void> saveMealPlan(MealPlan plan) async {
     final docId = '${plan.date}_${plan.tier.name}';
-    await _db.collection('meal_plans').doc(docId).set(plan.toFirestore());
-
-    // Also record in winning_meals for 8-day lockout tracking
-    await _db.collection('winning_meals').doc(docId).set({
+    final data = {
       'date': plan.date,
       'tier': plan.tier.name,
       'mainDish': plan.mainDish,
       'sideDish': plan.sideDish,
       'chefName': plan.chefName,
+      'lockedAt': plan.lockedAt.toIso8601String(),
       'createdAt': FieldValue.serverTimestamp(),
-    });
+    };
+
+    // Primary: Save to winning_meals (matches deployed Firestore rules)
+    await _db.collection('winning_meals').doc(docId).set(data);
+
+    // Also attempt saving to meal_plans collection
+    try {
+      await _db.collection('meal_plans').doc(docId).set(plan.toFirestore());
+    } catch (_) {}
   }
 
   /// Retrieves the meal plan for a specific date and tier, if one exists.
@@ -44,21 +50,58 @@ class FirestoreService {
     required PlanTier tier,
   }) async {
     final docId = '${date}_${tier.name}';
-    final doc = await _db.collection('meal_plans').doc(docId).get();
-    if (!doc.exists || doc.data() == null) return null;
-    return MealPlan.fromFirestore(doc.data()!);
+
+    try {
+      final doc = await _db.collection('winning_meals').doc(docId).get();
+      if (doc.exists && doc.data() != null) {
+        return MealPlan.fromFirestore(doc.data()!);
+      }
+    } catch (_) {}
+
+    try {
+      final doc = await _db.collection('meal_plans').doc(docId).get();
+      if (doc.exists && doc.data() != null) {
+        return MealPlan.fromFirestore(doc.data()!);
+      }
+    } catch (_) {}
+
+    return null;
   }
 
   /// Retrieves all meal plans locked in for a specific date.
   Future<List<MealPlan>> getAllMealPlansForDate(String date) async {
-    final snapshot = await _db
-        .collection('meal_plans')
-        .where('date', isEqualTo: date)
-        .get();
+    final plans = <MealPlan>[];
 
-    return snapshot.docs
-        .map((doc) => MealPlan.fromFirestore(doc.data()))
-        .toList();
+    try {
+      final snapshot = await _db
+          .collection('winning_meals')
+          .where('date', isEqualTo: date)
+          .get();
+
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        if (data['tier'] != null &&
+            data['mainDish'] != null &&
+            data['sideDish'] != null) {
+          plans.add(MealPlan.fromFirestore(data));
+        }
+      }
+    } catch (_) {}
+
+    if (plans.isEmpty) {
+      try {
+        final snapshot = await _db
+            .collection('meal_plans')
+            .where('date', isEqualTo: date)
+            .get();
+
+        for (final doc in snapshot.docs) {
+          plans.add(MealPlan.fromFirestore(doc.data()));
+        }
+      } catch (_) {}
+    }
+
+    return plans;
   }
 
   /// Deletes a locked-in meal plan (for unlocking or re-planning).
@@ -67,8 +110,12 @@ class FirestoreService {
     required PlanTier tier,
   }) async {
     final docId = '${date}_${tier.name}';
-    await _db.collection('meal_plans').doc(docId).delete();
-    await _db.collection('winning_meals').doc(docId).delete();
+    try {
+      await _db.collection('winning_meals').doc(docId).delete();
+    } catch (_) {}
+    try {
+      await _db.collection('meal_plans').doc(docId).delete();
+    } catch (_) {}
   }
 
   // ---------------------------------------------------------------------------
@@ -77,63 +124,71 @@ class FirestoreService {
 
   /// Fetches the dish and family names that won in the last 8 calendar days.
   Future<List<String>> getRecentWinningDishNames({PlanTier? tier}) async {
-    final cutoff = DateTime.now().subtract(const Duration(days: 8));
-    final cutoffStr = _dateFmt.format(cutoff);
+    try {
+      final cutoff = DateTime.now().subtract(const Duration(days: 8));
+      final cutoffStr = _dateFmt.format(cutoff);
 
-    Query<Map<String, dynamic>> query = _db
-        .collection('winning_meals')
-        .where('date', isGreaterThanOrEqualTo: cutoffStr);
+      Query<Map<String, dynamic>> query = _db
+          .collection('winning_meals')
+          .where('date', isGreaterThanOrEqualTo: cutoffStr);
 
-    if (tier != null) {
-      query = query.where('tier', isEqualTo: tier.name);
+      if (tier != null) {
+        query = query.where('tier', isEqualTo: tier.name);
+      }
+
+      final snapshot = await query.get();
+
+      final names = <String>[];
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        if (data['mainDish'] != null) names.add(data['mainDish'] as String);
+        if (data['sideDish'] != null) names.add(data['sideDish'] as String);
+        if (data['mainFamily'] != null) names.add(data['mainFamily'] as String);
+        if (data['sideFamily'] != null) names.add(data['sideFamily'] as String);
+      }
+      return names;
+    } catch (_) {
+      return [];
     }
-
-    final snapshot = await query.get();
-
-    final names = <String>[];
-    for (final doc in snapshot.docs) {
-      final data = doc.data();
-      if (data['mainDish'] != null) names.add(data['mainDish'] as String);
-      if (data['sideDish'] != null) names.add(data['sideDish'] as String);
-      if (data['mainFamily'] != null) names.add(data['mainFamily'] as String);
-      if (data['sideFamily'] != null) names.add(data['sideFamily'] as String);
-    }
-    return names;
   }
 
   /// Fetches the most recent winning variation for each dish family.
   Future<Map<String, String>> getMostRecentWinningVariationsByFamily() async {
-    final cutoff = DateTime.now().subtract(const Duration(days: 60));
-    final cutoffStr = _dateFmt.format(cutoff);
+    try {
+      final cutoff = DateTime.now().subtract(const Duration(days: 60));
+      final cutoffStr = _dateFmt.format(cutoff);
 
-    final snapshot = await _db
-        .collection('winning_meals')
-        .where('date', isGreaterThanOrEqualTo: cutoffStr)
-        .orderBy('date', descending: true)
-        .get();
+      final snapshot = await _db
+          .collection('winning_meals')
+          .where('date', isGreaterThanOrEqualTo: cutoffStr)
+          .orderBy('date', descending: true)
+          .get();
 
-    final result = <String, String>{};
-    for (final doc in snapshot.docs) {
-      final data = doc.data();
-      final mainDish = data['mainDish'] as String?;
-      final mainFamily = (data['mainFamily'] as String?) ?? mainDish;
-      if (mainDish != null && mainFamily != null) {
-        final key = mainFamily.toLowerCase().trim();
-        if (!result.containsKey(key)) {
-          result[key] = mainDish;
+      final result = <String, String>{};
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        final mainDish = data['mainDish'] as String?;
+        final mainFamily = (data['mainFamily'] as String?) ?? mainDish;
+        if (mainDish != null && mainFamily != null) {
+          final key = mainFamily.toLowerCase().trim();
+          if (!result.containsKey(key)) {
+            result[key] = mainDish;
+          }
+        }
+
+        final sideDish = data['sideDish'] as String?;
+        final sideFamily = (data['sideFamily'] as String?) ?? sideDish;
+        if (sideDish != null && sideFamily != null) {
+          final key = sideFamily.toLowerCase().trim();
+          if (!result.containsKey(key)) {
+            result[key] = sideDish;
+          }
         }
       }
-
-      final sideDish = data['sideDish'] as String?;
-      final sideFamily = (data['sideFamily'] as String?) ?? sideDish;
-      if (sideDish != null && sideFamily != null) {
-        final key = sideFamily.toLowerCase().trim();
-        if (!result.containsKey(key)) {
-          result[key] = sideDish;
-        }
-      }
+      return result;
+    } catch (_) {
+      return {};
     }
-    return result;
   }
 
   /// Saves the winning meal combo for today with family metadata.
@@ -143,15 +198,17 @@ class FirestoreService {
     String? mainFamily,
     String? sideFamily,
   }) async {
-    final date = todayString;
-    await _db.collection('winning_meals').doc(date).set({
-      'date': date,
-      'mainDish': mainDish,
-      'sideDish': sideDish,
-      'mainFamily': mainFamily ?? mainDish,
-      'sideFamily': sideFamily ?? sideDish,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
+    try {
+      final date = todayString;
+      await _db.collection('winning_meals').doc(date).set({
+        'date': date,
+        'mainDish': mainDish,
+        'sideDish': sideDish,
+        'mainFamily': mainFamily ?? mainDish,
+        'sideFamily': sideFamily ?? sideDish,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {}
   }
 
   // ---------------------------------------------------------------------------

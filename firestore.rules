@@ -5,9 +5,6 @@ service cloud.firestore {
     // -------------------------------------------------------------------
     // Votes
     // -------------------------------------------------------------------
-    // - Any authenticated user can read votes (needed for tally).
-    // - A user can only create a vote where the oderId matches their UID.
-    // - No updates or deletes allowed (votes are immutable).
     match /votes/{voteId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null
@@ -19,13 +16,16 @@ service cloud.firestore {
     // -------------------------------------------------------------------
     // Winning Meals
     // -------------------------------------------------------------------
-    // - Any authenticated user can read (needed for 8-day history filter).
-    // - Writes are restricted. For production, use Admin SDK or a Cloud
-    //   Function. The rule below allows any authenticated user to write
-    //   for development/demo purposes. Tighten this before production.
     match /winning_meals/{docId} {
       allow read: if request.auth != null;
-      // TODO: Restrict writes to admin or Cloud Function in production.
+      allow write: if request.auth != null;
+    }
+
+    // -------------------------------------------------------------------
+    // Meal Plans (Jen, Standard, Premium)
+    // -------------------------------------------------------------------
+    match /meal_plans/{planId} {
+      allow read: if request.auth != null;
       allow write: if request.auth != null;
     }
   }

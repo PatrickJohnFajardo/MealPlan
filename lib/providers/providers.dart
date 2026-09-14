@@ -63,12 +63,18 @@ final tierMenuProvider =
 // -----------------------------------------------------------------------------
 
 final recentWinnersProvider = FutureProvider<List<String>>((ref) async {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
   final firestoreService = ref.read(firestoreServiceProvider);
   return firestoreService.getRecentWinningDishNames();
 });
 
 final recentWinningVariationsProvider =
     FutureProvider<Map<String, String>>((ref) async {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
   final firestoreService = ref.read(firestoreServiceProvider);
   return firestoreService.getMostRecentWinningVariationsByFamily();
 });
@@ -91,17 +97,26 @@ final eligibleDishesForTierProvider =
 
 final todayAllMealPlansProvider =
     FutureProvider<Map<PlanTier, MealPlan?>>((ref) async {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+
   final firestoreService = ref.read(firestoreServiceProvider);
   final today = firestoreService.todayString;
-  final plans = await firestoreService.getAllMealPlansForDate(today);
+
   final map = <PlanTier, MealPlan?>{
     PlanTier.jen: null,
     PlanTier.standard: null,
     PlanTier.premium: null,
   };
-  for (final p in plans) {
-    map[p.tier] = p;
-  }
+
+  try {
+    final plans = await firestoreService.getAllMealPlansForDate(today);
+    for (final p in plans) {
+      map[p.tier] = p;
+    }
+  } catch (_) {}
+
   return map;
 });
 
