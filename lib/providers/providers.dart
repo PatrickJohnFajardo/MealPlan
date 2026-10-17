@@ -1,14 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/chef_account.dart';
 import '../models/dish.dart';
 import '../models/meal_plan.dart';
 import '../models/plan_tier.dart';
-import '../models/vote.dart';
 import '../services/auth_service.dart';
 import '../services/filter_service.dart';
 import '../services/firestore_service.dart';
 import '../services/sheet_service.dart';
-import '../services/tally_service.dart';
 
 // -----------------------------------------------------------------------------
 // Core Services
@@ -20,7 +19,6 @@ final firestoreServiceProvider =
 final sheetServiceProvider = Provider<SheetService>((ref) => SheetService());
 final filterServiceProvider =
     Provider<FilterService>((ref) => FilterService());
-final tallyServiceProvider = Provider<TallyService>((ref) => TallyService());
 
 // -----------------------------------------------------------------------------
 // Chef Session & Tier Navigation State
@@ -42,18 +40,45 @@ final authProvider = FutureProvider<String>((ref) async {
 });
 
 // -----------------------------------------------------------------------------
-// Menu Providers (Google Sheets per Tier)
+// Menu Providers (Firestore with Sheets Fallback)
 // -----------------------------------------------------------------------------
+
+/// Live stream of all dishes in Firestore (used by Menu Management)
+final allDishesStreamProvider = StreamProvider<List<Dish>>((ref) async* {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+  final firestoreService = ref.read(firestoreServiceProvider);
+  yield* firestoreService.streamDishes(onlyActive: false);
+});
 
 /// Master menu for legacy or fallback
 final masterMenuProvider = FutureProvider<List<Dish>>((ref) async {
+  final firestoreService = ref.read(firestoreServiceProvider);
+  try {
+    final firestoreDishes = await firestoreService.getDishes(onlyActive: true);
+    if (firestoreDishes.isNotEmpty) return firestoreDishes;
+  } catch (_) {}
   final sheetService = ref.read(sheetServiceProvider);
   return sheetService.fetchMenu();
 });
 
-/// Menu dishes for a specific plan tier (Jen, Standard, Premium)
+/// Menu dishes for a specific plan tier (FastFood, Jen, Standard, Premium).
+/// Pulls active dishes from Firestore first; if Firestore is empty, falls back
+/// to Google Sheets so existing setup continues working seamlessly before import.
 final tierMenuProvider =
     FutureProvider.family<List<Dish>, PlanTier>((ref, tier) async {
+  final firestoreService = ref.read(firestoreServiceProvider);
+  try {
+    final firestoreDishes = await firestoreService.getDishes(
+      tier: tier,
+      onlyActive: true,
+    );
+    if (firestoreDishes.isNotEmpty) {
+      return firestoreDishes;
+    }
+  } catch (_) {}
+
   final sheetService = ref.read(sheetServiceProvider);
   return sheetService.fetchMenuForTier(tier);
 });
@@ -96,7 +121,7 @@ final eligibleDishesForTierProvider =
 // -----------------------------------------------------------------------------
 
 final todayAllMealPlansProvider =
-    FutureProvider<Map<PlanTier, MealPlan?>>((ref) async {
+    StreamProvider<Map<PlanTier, MealPlan?>>((ref) async* {
   try {
     await ref.watch(authProvider.future);
   } catch (_) {}
@@ -104,34 +129,22 @@ final todayAllMealPlansProvider =
   final firestoreService = ref.read(firestoreServiceProvider);
   final today = firestoreService.todayString;
 
-  final map = <PlanTier, MealPlan?>{
-    PlanTier.jen: null,
-    PlanTier.standard: null,
-    PlanTier.premium: null,
-  };
-
-  try {
-    final plans = await firestoreService.getAllMealPlansForDate(today);
+  yield* firestoreService.streamAllMealPlansForDate(today).map((plans) {
+    final map = <PlanTier, MealPlan?>{
+      PlanTier.fastFood: null,
+      PlanTier.jen: null,
+      PlanTier.standard: null,
+      PlanTier.premium: null,
+    };
     for (final p in plans) {
       map[p.tier] = p;
     }
-  } catch (_) {}
-
-  return map;
+    return map;
+  });
 });
 
 // -----------------------------------------------------------------------------
-// Legacy Existing Vote Check
-// -----------------------------------------------------------------------------
-
-final existingVoteProvider = FutureProvider<Vote?>((ref) async {
-  final uid = await ref.watch(authProvider.future);
-  final firestoreService = ref.read(firestoreServiceProvider);
-  return firestoreService.getTodayVote(uid);
-});
-
-// -----------------------------------------------------------------------------
-// Voting & Meal Planning State Notifier
+// Meal Planning State Notifier
 // -----------------------------------------------------------------------------
 
 enum VotingStep {
@@ -208,6 +221,31 @@ class VotingNotifier extends StateNotifier<VotingState> {
         _firestoreService = firestoreService,
         super(const VotingState());
 
+  String get _todayDateString => _firestoreService.todayString;
+
+  String _mainsPrefKey(PlanTier tier) =>
+      'seen_mains_${_todayDateString}_${tier.name}';
+  String _sidesPrefKey(PlanTier tier) =>
+      'seen_sides_${_todayDateString}_${tier.name}';
+
+  Future<void> _loadSeenDishesForToday(PlanTier tier) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final storedMains = prefs.getStringList(_mainsPrefKey(tier)) ?? [];
+      final storedSides = prefs.getStringList(_sidesPrefKey(tier)) ?? [];
+      _seenMains.addAll(storedMains.map((s) => s.trim().toLowerCase()));
+      _seenSides.addAll(storedSides.map((s) => s.trim().toLowerCase()));
+    } catch (_) {}
+  }
+
+  Future<void> _saveSeenDishesForToday(PlanTier tier) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_mainsPrefKey(tier), _seenMains.toList());
+      await prefs.setStringList(_sidesPrefKey(tier), _seenSides.toList());
+    } catch (_) {}
+  }
+
   /// Initializes planner for a specific tier, dishes, and chef
   void initializeForTier({
     required PlanTier tier,
@@ -223,7 +261,14 @@ class VotingNotifier extends StateNotifier<VotingState> {
     _seenMains.clear();
     _seenSides.clear();
 
+    // Load persisted memory of dishes shown today for this tier
+    _loadSeenDishesForToday(tier);
+
     if (existingPlan != null) {
+      _seenMains.add(existingPlan.mainDish.trim().toLowerCase());
+      _seenSides.add(existingPlan.sideDish.trim().toLowerCase());
+      _saveSeenDishesForToday(tier);
+
       state = VotingState(
         step: VotingStep.submitted,
         tier: tier,
@@ -267,87 +312,136 @@ class VotingNotifier extends StateNotifier<VotingState> {
     );
   }
 
-  void markAlreadyVoted(Vote existingVote) {
-    state = VotingState(
-      step: VotingStep.submitted,
-      tier: _tier,
-      currentMain: Dish(
-        name: existingVote.mainDish,
-        family: '',
-        category: 'Main',
-      ),
-      currentSide: Dish(
-        name: existingVote.sideDish,
-        family: '',
-        category: 'Side',
-      ),
-      isMainLocked: true,
-      isSideLocked: true,
-    );
-  }
+  Dish? _pickRandomDish(
+    String category,
+    Set<String> seen, {
+    String? currentDishName,
+  }) {
+    final effectiveExcludes = Set<String>.from(seen);
+    if (currentDishName != null && currentDishName.trim().isNotEmpty) {
+      effectiveExcludes.add(currentDishName.trim().toLowerCase());
+    }
 
-  void resetToVoteAgain() {
-    _seenMains.clear();
-    _seenSides.clear();
-    state = VotingState(
-      step: VotingStep.selectDish,
-      tier: _tier,
-      currentMain: null,
-      currentSide: null,
-      isMainLocked: false,
-      isSideLocked: false,
-    );
-  }
-
-  Dish? _pickRandomDish(String category, Set<String> seen) {
-    final dish = _filterService.getRandomDish(
+    // Try to find an unseen dish for today
+    var dish = _filterService.getRandomDish(
       _eligibleDishes,
       category,
-      excludeNames: seen,
+      excludeNames: effectiveExcludes,
       lastWinningVariationByFamily: _recentWinningVariations,
     );
+
+    // If all dishes have already been seen today, reset the pool
+    // BUT still exclude the currently displayed dish so it never repeats immediately
     if (dish == null) {
       seen.clear();
-      final retry = _filterService.getRandomDish(
+      final immediateExclude = <String>{};
+      if (currentDishName != null && currentDishName.trim().isNotEmpty) {
+        immediateExclude.add(currentDishName.trim().toLowerCase());
+      }
+      dish = _filterService.getRandomDish(
+        _eligibleDishes,
+        category,
+        excludeNames: immediateExclude,
+        lastWinningVariationByFamily: _recentWinningVariations,
+      );
+      // Absolute fallback if only 1 dish exists in the entire category
+      dish ??= _filterService.getRandomDish(
         _eligibleDishes,
         category,
         lastWinningVariationByFamily: _recentWinningVariations,
       );
-      if (retry != null) {
-        seen.add(retry.name);
-      }
-      return retry;
     }
-    seen.add(dish.name);
+
+    if (dish != null) {
+      seen.add(dish.name.trim().toLowerCase());
+      _saveSeenDishesForToday(_tier);
+    }
     return dish;
+  }
+
+  /// Picks the next random Main dish without immediately updating state.
+  Dish? pickNextMain({String? currentDishName}) {
+    return _pickRandomDish(
+      'Main',
+      _seenMains,
+      currentDishName: currentDishName ?? state.currentMain?.name,
+    );
+  }
+
+  /// Picks the next random Side dish without immediately updating state.
+  Dish? pickNextSide({String? currentDishName}) {
+    return _pickRandomDish(
+      'Side',
+      _seenSides,
+      currentDishName: currentDishName ?? state.currentSide?.name,
+    );
+  }
+
+  /// Updates state with the newly selected Main dish.
+  void setMain(Dish dish) {
+    _seenMains.add(dish.name.trim().toLowerCase());
+    _saveSeenDishesForToday(_tier);
+    state = state.copyWith(currentMain: dish, isMainLocked: false);
+  }
+
+  /// Updates state with the newly selected Side dish.
+  void setSide(Dish dish) {
+    _seenSides.add(dish.name.trim().toLowerCase());
+    _saveSeenDishesForToday(_tier);
+    state = state.copyWith(currentSide: dish, isSideLocked: false);
+  }
+
+  /// Updates state with both dishes.
+  void setBoth({Dish? main, Dish? side}) {
+    if (main != null) _seenMains.add(main.name.trim().toLowerCase());
+    if (side != null) _seenSides.add(side.name.trim().toLowerCase());
+    _saveSeenDishesForToday(_tier);
+    state = state.copyWith(
+      currentMain: main ?? state.currentMain,
+      currentSide: side ?? state.currentSide,
+    );
   }
 
   /// Generates or rerolls the main course specifically.
   void rerollMain() {
-    final main = _pickRandomDish('Main', _seenMains);
+    final main = pickNextMain();
     if (main != null) {
-      state = state.copyWith(currentMain: main, isMainLocked: false);
+      setMain(main);
     }
   }
 
-  /// Toggles the lock state of the main course.
-  void toggleLockMain() {
+  /// Toggles the lock state of the main course and auto-submits if both are locked.
+  Future<void> toggleLockMain({
+    PlanTier? tierOverride,
+    String? chefOverride,
+  }) async {
     if (state.currentMain == null) return;
-    state = state.copyWith(isMainLocked: !state.isMainLocked);
+    final nextLocked = !state.isMainLocked;
+    state = state.copyWith(isMainLocked: nextLocked);
+    if (nextLocked && state.isSideLocked && state.currentSide != null) {
+      await lockIn(tierOverride: tierOverride, chefOverride: chefOverride);
+    }
   }
 
   /// Generates or rerolls the side dish specifically.
   void rerollSide() {
-    final side = _pickRandomDish('Side', _seenSides);
+    final side = pickNextSide();
     if (side != null) {
-      state = state.copyWith(currentSide: side, isSideLocked: false);
+      setSide(side);
     }
   }
 
-  /// Toggles the lock state of the side dish.
-  void toggleLockSide() {
+  /// Toggles the lock state of the side dish and auto-submits if both are locked.
+  Future<void> toggleLockSide({
+    PlanTier? tierOverride,
+    String? chefOverride,
+  }) async {
     if (state.currentSide == null) return;
-    state = state.copyWith(isSideLocked: !state.isSideLocked);
+    final nextLocked = !state.isSideLocked;
+    state = state.copyWith(isSideLocked: nextLocked);
+    if (nextLocked && state.isMainLocked && state.currentMain != null) {
+      await lockIn(tierOverride: tierOverride, chefOverride: chefOverride);
+    }
   }
 
   /// Generates both dishes initially or rerolls all unlocked dishes.
@@ -356,16 +450,13 @@ class VotingNotifier extends StateNotifier<VotingState> {
     Dish? nextSide = state.currentSide;
 
     if (!state.isMainLocked) {
-      nextMain = _pickRandomDish('Main', _seenMains) ?? state.currentMain;
+      nextMain = pickNextMain() ?? state.currentMain;
     }
     if (!state.isSideLocked) {
-      nextSide = _pickRandomDish('Side', _seenSides) ?? state.currentSide;
+      nextSide = pickNextSide() ?? state.currentSide;
     }
 
-    state = state.copyWith(
-      currentMain: nextMain,
-      currentSide: nextSide,
-    );
+    setBoth(main: nextMain, side: nextSide);
   }
 
   /// Alias for initial generate button.
@@ -405,7 +496,7 @@ class VotingNotifier extends StateNotifier<VotingState> {
 
       await _firestoreService.saveMealPlan(plan);
 
-      state = VotingState(
+      state = state.copyWith(
         step: VotingStep.submitted,
         tier: targetTier,
         currentMain: mainDish,
@@ -417,7 +508,7 @@ class VotingNotifier extends StateNotifier<VotingState> {
     } catch (e) {
       state = state.copyWith(
         step: VotingStep.error,
-        errorMessage: 'Failed to lock in selection: $e',
+        errorMessage: 'Failed to lock in meal plan: $e',
       );
     }
   }

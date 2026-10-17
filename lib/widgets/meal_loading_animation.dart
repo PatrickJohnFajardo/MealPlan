@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
+import '../theme/app_theme.dart';
 
 class MealLoadingAnimation extends StatelessWidget {
   final String? message;
@@ -22,7 +23,12 @@ class MealLoadingAnimation extends StatelessWidget {
           SizedBox(
             width: width,
             height: height,
-            child: Lottie.asset(
+            child: ColorFiltered(
+              colorFilter: const ColorFilter.mode(
+                AppColors.primary,
+                BlendMode.srcIn,
+              ),
+              child: Lottie.asset(
               'assets/animations/loading.json',
               fit: BoxFit.contain,
               errorBuilder: (context, error, stackTrace) {
@@ -31,29 +37,35 @@ class MealLoadingAnimation extends StatelessWidget {
                     width: 28,
                     height: 28,
                     child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 1.5,
+                      color: AppColors.primary,
+                      strokeWidth: 2.5,
                     ),
                   ),
                 );
               },
+              ),
             ),
           ),
           if (message != null) ...[
             const SizedBox(height: 16),
             Text(
-              message!,
+              _prettify(message!),
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 2.5,
+                color: AppColors.textSecondary,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
         ],
       ),
     );
+  }
+
+  static String _prettify(String s) {
+    if (s.isEmpty || s != s.toUpperCase()) return s;
+    final lower = s.toLowerCase();
+    return '${lower[0].toUpperCase()}${lower.substring(1)}…';
   }
 }

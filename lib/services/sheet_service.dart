@@ -12,6 +12,10 @@ class SheetService {
   static const String standardMainsGid = '0';
   static const String standardSidesGid = '380087756';
 
+  // --- FASTFOOD TIER GIDs (Update these when creating the FastFood tabs in your Sheet) ---
+  static const String fastFoodMainsGid = '300';
+  static const String fastFoodSidesGid = '301';
+
   // --- JEN TIER GIDs (Update these when creating the Jen tabs in your Sheet) ---
   static const String jenMainsGid = '100';
   static const String jenSidesGid = '101';
@@ -21,6 +25,8 @@ class SheetService {
   static const String premiumSidesGid = '201';
 
   // Optional direct URL overrides per tier (if using different published URLs)
+  static const String? directFastFoodMainsUrl = null;
+  static const String? directFastFoodSidesUrl = null;
   static const String? directStandardMainsUrl = null;
   static const String? directStandardSidesUrl = null;
   static const String? directJenMainsUrl = null;
@@ -39,6 +45,10 @@ class SheetService {
     String sidesUrl;
 
     switch (tier) {
+      case PlanTier.fastFood:
+        mainsUrl = directFastFoodMainsUrl ?? _buildCsvUrl(fastFoodMainsGid);
+        sidesUrl = directFastFoodSidesUrl ?? _buildCsvUrl(fastFoodSidesGid);
+        break;
       case PlanTier.jen:
         mainsUrl = directJenMainsUrl ?? _buildCsvUrl(jenMainsGid);
         sidesUrl = directJenSidesUrl ?? _buildCsvUrl(jenSidesGid);
@@ -96,7 +106,18 @@ class SheetService {
   /// Provides fallback dishes for Jen and Premium if Google Sheet tabs
   /// have not been set up with real GIDs yet.
   List<Dish> _getFallbackDishesForTier(PlanTier tier) {
-    if (tier == PlanTier.jen) {
+    if (tier == PlanTier.fastFood) {
+      return const [
+        Dish(name: 'Classic Cheeseburger', family: 'Burger', category: 'Main'),
+        Dish(name: 'Crispy Chicken Sandwich', family: 'Chicken', category: 'Main'),
+        Dish(name: 'Pepperoni Pizza Slice', family: 'Pizza', category: 'Main'),
+        Dish(name: 'Hot Dog with Mustard', family: 'HotDog', category: 'Main'),
+        Dish(name: 'French Fries', family: 'Fries', category: 'Side'),
+        Dish(name: 'Onion Rings', family: 'OnionRings', category: 'Side'),
+        Dish(name: 'Mozzarella Sticks', family: 'MozzSticks', category: 'Side'),
+        Dish(name: 'Coleslaw', family: 'Coleslaw', category: 'Side'),
+      ];
+    } else if (tier == PlanTier.jen) {
       return const [
         Dish(name: 'Grilled Salmon with Lemon', family: 'Salmon', category: 'Main'),
         Dish(name: 'Herb Crusted Chicken Breast', family: 'Chicken', category: 'Main'),

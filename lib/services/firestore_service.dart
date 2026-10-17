@@ -1,15 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
+import '../models/chef_account.dart';
+import '../models/dish.dart';
 import '../models/meal_plan.dart';
 import '../models/plan_tier.dart';
-import '../models/vote.dart';
 
-/// Handles all Firestore read/write operations for meal plans, votes, and lockout history.
+/// Handles all Firestore read/write operations for meal plans, lockout history, dishes, and chef accounts.
 ///
 /// Collections:
-/// - `winning_meals`: Daily winning combos and chef plans (compatible with existing security rules).
+/// - `winning_meals`: Daily winning combos and chef plans.
 /// - `meal_plans`: Dedicated collection for meal plans.
-/// - `votes`: (Legacy) Individual employee votes. Document ID = `{uid}_{date}`.
+/// - `dishes`: Master menu catalog.
+/// - `chefs`: Chef accounts, phone numbers, and PINs.
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
@@ -17,6 +19,77 @@ class FirestoreService {
 
   /// Returns today's date as a "yyyy-MM-dd" string.
   String get todayString => _dateFmt.format(DateTime.now());
+
+  // ---------------------------------------------------------------------------
+  // Chef Accounts & Authentication
+  // ---------------------------------------------------------------------------
+
+  /// Seeds default chef accounts (Chef 1 and Chef 2) to Firestore if not already present.
+  Future<void> seedChefsIfNeeded() async {
+    try {
+      for (final chef in ChefAccount.defaultChefs) {
+        final docRef = _db.collection('chefs').doc(chef.id);
+        final snapshot = await docRef.get();
+        if (!snapshot.exists) {
+          await docRef.set(chef.toFirestore());
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Finds a chef account by their mobile number.
+  /// Normalizes input (e.g., handles +63, leading 0, or plain 10-digit).
+  Future<ChefAccount?> getChefByPhone(String rawPhone) async {
+    String normalized = rawPhone.replaceAll(RegExp(r'\D'), '');
+    if (normalized.startsWith('63')) {
+      normalized = normalized.substring(2);
+    }
+    while (normalized.startsWith('0')) {
+      normalized = normalized.substring(1);
+    }
+
+    try {
+      // 1. Query Firestore chefs collection
+      final querySnapshot = await _db
+          .collection('chefs')
+          .where('phone', whereIn: [
+            normalized,
+            '+63$normalized',
+            '0$normalized',
+          ])
+          .limit(1)
+          .get();
+
+      if (querySnapshot.docs.isNotEmpty) {
+        final doc = querySnapshot.docs.first;
+        return ChefAccount.fromFirestore(doc.data(), doc.id);
+      }
+    } catch (_) {}
+
+    // 2. Fallback to default in-memory chefs (ensures instant offline/demo resilience)
+    for (final chef in ChefAccount.defaultChefs) {
+      if (chef.phone == normalized ||
+          '+63${chef.phone}' == rawPhone ||
+          chef.phone == rawPhone) {
+        return chef;
+      }
+    }
+
+    return null;
+  }
+
+  /// Saves or updates a chef account in Firestore.
+  Future<void> saveChef(ChefAccount chef) async {
+    await _db
+        .collection('chefs')
+        .doc(chef.id)
+        .set(chef.toFirestore(), SetOptions(merge: true));
+  }
+
+  /// Updates the 4-digit PIN for a chef in Firestore.
+  Future<void> updateChefPin(String chefId, String newPin) async {
+    await _db.collection('chefs').doc(chefId).update({'pin': newPin});
+  }
 
   // ---------------------------------------------------------------------------
   // Chef Meal Plans (Jen, Standard, Premium)
@@ -66,6 +139,26 @@ class FirestoreService {
     } catch (_) {}
 
     return null;
+  }
+
+  /// Realtime stream of all meal plans locked in for a specific date.
+  Stream<List<MealPlan>> streamAllMealPlansForDate(String date) {
+    return _db
+        .collection('winning_meals')
+        .where('date', isEqualTo: date)
+        .snapshots()
+        .map((snapshot) {
+      final plans = <MealPlan>[];
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        if (data['tier'] != null &&
+            data['mainDish'] != null &&
+            data['sideDish'] != null) {
+          plans.add(MealPlan.fromFirestore(data));
+        }
+      }
+      return plans;
+    });
   }
 
   /// Retrieves all meal plans locked in for a specific date.
@@ -212,40 +305,143 @@ class FirestoreService {
   }
 
   // ---------------------------------------------------------------------------
-  // Legacy Votes Support
+  // Dishes Catalog CRUD & Management
   // ---------------------------------------------------------------------------
 
-  Future<void> submitVote(Vote vote) async {
-    final docId = '${vote.oderId}_${vote.date}';
-    await _db.collection('votes').doc(docId).set(vote.toFirestore());
+  /// Streams dishes with optional filtering by [tier] and [onlyActive].
+  Stream<List<Dish>> streamDishes({
+    PlanTier? tier,
+    bool onlyActive = false,
+  }) {
+    return _db.collection('dishes').snapshots().map((snapshot) {
+      var dishes = snapshot.docs.map((doc) {
+        return Dish.fromFirestore(doc.data(), id: doc.id);
+      }).toList();
+
+      if (onlyActive) {
+        dishes = dishes.where((d) => d.isActive).toList();
+      }
+
+      if (tier != null) {
+        dishes = dishes.where((d) => d.tiers.contains(tier)).toList();
+      }
+
+      dishes.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      return dishes;
+    });
   }
 
-  Future<bool> hasVotedToday(String uid) async {
-    final docId = '${uid}_$todayString';
-    final doc = await _db.collection('votes').doc(docId).get();
-    return doc.exists;
+  /// One-time fetch of dishes with optional filtering.
+  Future<List<Dish>> getDishes({
+    PlanTier? tier,
+    bool onlyActive = true,
+  }) async {
+    final snapshot = await _db.collection('dishes').get();
+    var dishes = snapshot.docs.map((doc) {
+      return Dish.fromFirestore(doc.data(), id: doc.id);
+    }).toList();
+
+    if (onlyActive) {
+      dishes = dishes.where((d) => d.isActive).toList();
+    }
+
+    if (tier != null) {
+      dishes = dishes.where((d) => d.tiers.contains(tier)).toList();
+    }
+
+    dishes.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return dishes;
   }
 
-  Future<Vote?> getTodayVote(String uid) async {
-    final docId = '${uid}_$todayString';
-    final doc = await _db.collection('votes').doc(docId).get();
-    if (!doc.exists) return null;
-    return Vote.fromFirestore(doc.data()!);
+  /// Adds a new dish to Firestore. Returns the generated document ID.
+  Future<String> addDish(Dish dish) async {
+    final docRef = _db.collection('dishes').doc();
+    final toSave = dish.copyWith(id: docRef.id);
+    await docRef.set(toSave.toFirestore());
+    return docRef.id;
   }
 
-  Future<List<Vote>> getVotesForDate(String date) async {
-    final snapshot = await _db
-        .collection('votes')
-        .where('date', isEqualTo: date)
-        .get();
-
-    return snapshot.docs
-        .map((doc) => Vote.fromFirestore(doc.data()))
-        .toList();
+  /// Updates an existing dish document.
+  Future<void> updateDish(Dish dish) async {
+    if (dish.id.isEmpty) {
+      throw ArgumentError('Cannot update dish without a valid id');
+    }
+    await _db.collection('dishes').doc(dish.id).update(dish.toFirestore());
   }
 
-  Future<void> deleteTodayVote(String uid) async {
-    final docId = '${uid}_$todayString';
-    await _db.collection('votes').doc(docId).delete();
+  /// Toggles the active status of a dish.
+  Future<void> toggleDishActive(String dishId, bool isActive) async {
+    await _db.collection('dishes').doc(dishId).update({
+      'isActive': isActive,
+      'updatedAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// Deletes a dish by ID.
+  Future<void> deleteDish(String dishId) async {
+    await _db.collection('dishes').doc(dishId).delete();
+  }
+
+  /// Batch imports a list of dishes (e.g. from Google Sheets).
+  /// Merges by name (case-insensitive) so existing dishes aren't duplicated.
+  /// Returns the number of imported/updated dishes.
+  Future<int> importDishes(List<Dish> newDishes, {PlanTier? defaultTier}) async {
+    if (newDishes.isEmpty) return 0;
+
+    final existingSnapshot = await _db.collection('dishes').get();
+    final existingMap = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+    for (final doc in existingSnapshot.docs) {
+      final name = (doc.data()['name'] ?? '').toString().trim().toLowerCase();
+      if (name.isNotEmpty) {
+        existingMap[name] = doc;
+      }
+    }
+
+    int count = 0;
+    var batch = _db.batch();
+    int opsInBatch = 0;
+
+    for (final dish in newDishes) {
+      final key = dish.name.trim().toLowerCase();
+      if (key.isEmpty) continue;
+
+      final existingDoc = existingMap[key];
+      final targetTier = defaultTier ?? (dish.tiers.isNotEmpty ? dish.tiers.first : PlanTier.standard);
+
+      if (existingDoc != null) {
+        final existingTiersRaw = existingDoc.data()?['tiers'] as List<dynamic>? ?? [];
+        final existingTiers = existingTiersRaw.map((e) => e.toString()).toSet();
+        existingTiers.add(targetTier.name);
+
+        batch.update(existingDoc.reference, {
+          'tiers': existingTiers.toList(),
+          'category': dish.category,
+          'family': dish.family.isNotEmpty ? dish.family : (existingDoc.data()?['family'] ?? ''),
+          'updatedAt': DateTime.now().toIso8601String(),
+        });
+      } else {
+        final docRef = _db.collection('dishes').doc();
+        final toSave = dish.copyWith(
+          id: docRef.id,
+          tiers: [targetTier],
+        );
+        batch.set(docRef, toSave.toFirestore());
+      }
+
+      count++;
+      opsInBatch++;
+
+      if (opsInBatch >= 400) {
+        await batch.commit();
+        batch = _db.batch();
+        opsInBatch = 0;
+      }
+    }
+
+    if (opsInBatch > 0) {
+      await batch.commit();
+    }
+
+    return count;
   }
 }

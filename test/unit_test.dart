@@ -3,20 +3,15 @@ import 'package:meal_voter/models/chef_account.dart';
 import 'package:meal_voter/models/dish.dart';
 import 'package:meal_voter/models/meal_plan.dart';
 import 'package:meal_voter/models/plan_tier.dart';
-import 'package:meal_voter/models/vote.dart';
 import 'package:meal_voter/providers/providers.dart';
 import 'package:meal_voter/services/filter_service.dart';
 import 'package:meal_voter/services/firestore_service.dart';
-import 'package:meal_voter/services/tally_service.dart';
 
 class FakeFirestoreService extends Fake implements FirestoreService {
   MealPlan? savedPlan;
 
   @override
   String get todayString => '2026-09-08';
-
-  @override
-  Future<void> submitVote(Vote vote) async {}
 
   @override
   Future<void> saveMealPlan(MealPlan plan) async {
@@ -131,22 +126,6 @@ void main() {
     });
   });
 
-  group('TallyService Tests', () {
-    final tallyService = TallyService();
-
-    test('correctly tallies and finds winning combination', () {
-      final votes = [
-        const Vote(oderId: '1', mainDish: 'Adobo', sideDish: 'Rice', date: '2026-09-08'),
-        const Vote(oderId: '2', mainDish: 'Adobo', sideDish: 'Rice', date: '2026-09-08'),
-        const Vote(oderId: '3', mainDish: 'Sinigang', sideDish: 'Kangkong', date: '2026-09-08'),
-      ];
-
-      final winner = tallyService.tallyVotes(votes);
-      expect(winner?.winningMain, 'Adobo');
-      expect(winner?.winningSide, 'Rice');
-      expect(winner?.mainVoteCount, 2);
-    });
-  });
 
   group('VotingNotifier 2-Chef & Multi-Tier Flow Tests', () {
     test('independent controls and global reroll/lock in flow per tier and chef', () async {

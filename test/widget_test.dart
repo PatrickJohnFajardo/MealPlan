@@ -5,7 +5,7 @@ import 'package:meal_voter/widgets/dish_card.dart';
 import 'package:meal_voter/widgets/vote_button.dart';
 
 void main() {
-  testWidgets('DishCard renders empty box when dish is null', (WidgetTester tester) async {
+  testWidgets('DishCard renders spinning placeholder when dish is null', (WidgetTester tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -14,7 +14,7 @@ void main() {
       ),
     );
 
-    expect(find.byType(Text), findsNothing);
+    expect(find.text('Spinning up options…'), findsOneWidget);
   });
 
   testWidgets('DishCard displays dish name and no family label', (WidgetTester tester) async {
@@ -34,7 +34,7 @@ void main() {
       ),
     );
 
-    expect(find.text('ADOBO BABOY'), findsOneWidget);
+    expect(find.text('Adobo Baboy'), findsOneWidget);
     expect(find.text('FAMILY: '), findsNothing);
   });
 
@@ -45,15 +45,15 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: VoteButton(
-            label: 'TEST BUTTON',
+            label: 'Submit Vote',
             onPressed: () => pressed = true,
           ),
         ),
       ),
     );
 
-    expect(find.text('TEST BUTTON'), findsOneWidget);
-    await tester.tap(find.text('TEST BUTTON'));
+    expect(find.text('Submit Vote'), findsOneWidget);
+    await tester.tap(find.text('Submit Vote'));
     expect(pressed, isTrue);
   });
 }
