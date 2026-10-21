@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_options.dart';
 import 'providers/providers.dart';
 import 'screens/chef_login_screen.dart';
-import 'screens/tier_selection_screen.dart';
+import 'screens/main_shell.dart';
 import 'theme/app_theme.dart';
 
 void main() async {
@@ -27,12 +27,12 @@ void main() async {
     DeviceOrientation.portraitUp,
   ]);
 
-  // Set system UI to match the light theme.
+  // Set system UI to match the dark theme.
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
+    statusBarIconBrightness: Brightness.light,
     systemNavigationBarColor: AppColors.background,
-    systemNavigationBarIconBrightness: Brightness.dark,
+    systemNavigationBarIconBrightness: Brightness.light,
   ));
 
   runApp(const ProviderScope(child: MealPlannerApp()));
@@ -64,6 +64,6 @@ class ChefAppRoot extends ConsumerWidget {
     if (activeChef == null) {
       return const ChefLoginScreen();
     }
-    return const TierSelectionScreen();
+    return const MainShell();
   }
 }

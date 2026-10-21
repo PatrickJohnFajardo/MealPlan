@@ -6,28 +6,28 @@ import '../models/plan_tier.dart';
 class AppColors {
   AppColors._();
 
-  // Surfaces
-  static const background = Color(0xFFF5F7FB);
-  static const surface = Colors.white;
-  static const surfaceMuted = Color(0xFFF1F3F9);
-  static const border = Color(0xFFE4E7EF);
+  // Surfaces (dark, matching the login screen)
+  static const background = Color(0xFF070607);
+  static const surface = Color(0xFF131215);
+  static const surfaceMuted = Color(0xFF1A181D);
+  static const border = Color(0xFF262429);
 
   // Text
-  static const textPrimary = Color(0xFF0F172A);
-  static const textSecondary = Color(0xFF475569);
-  static const textMuted = Color(0xFF94A3B8);
+  static const textPrimary = Colors.white;
+  static const textSecondary = Color(0xB3FFFFFF);
+  static const textMuted = Color(0x73FFFFFF);
 
-  // Brand
-  static const primary = Color(0xFF6366F1);
-  static const primaryDark = Color(0xFF4F46E5);
-  static const violet = Color(0xFF8B5CF6);
-  static const primarySoft = Color(0xFFEEF0FF);
+  // Brand (fiery orange)
+  static const primary = Color(0xFFFF7A00);
+  static const primaryDark = Color(0xFFE65100);
+  static const violet = Color(0xFFFF9100);
+  static const primarySoft = Color(0xFF2A1A0C);
 
   // Status
   static const success = Color(0xFF10B981);
-  static const successSoft = Color(0xFFE7F8F1);
+  static const successSoft = Color(0xFF0F2A22);
   static const danger = Color(0xFFEF4444);
-  static const dangerSoft = Color(0xFFFDECEC);
+  static const dangerSoft = Color(0xFF2E1517);
   static const warning = Color(0xFFF59E0B);
 }
 
@@ -52,12 +52,7 @@ class AppShadows {
 
   static List<BoxShadow> card = [
     BoxShadow(
-      color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-      blurRadius: 2,
-      offset: const Offset(0, 1),
-    ),
-    BoxShadow(
-      color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+      color: Colors.black.withValues(alpha: 0.35),
       blurRadius: 24,
       offset: const Offset(0, 8),
     ),
@@ -129,13 +124,21 @@ class AppTheme {
   static ThemeData get light {
     final base = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       scaffoldBackgroundColor: AppColors.background,
+      canvasColor: AppColors.background,
+      dialogTheme: DialogThemeData(
+        backgroundColor: const Color(0xFF18161A),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+      ),
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
         primary: AppColors.primary,
         surface: AppColors.surface,
-        brightness: Brightness.light,
+        brightness: Brightness.dark,
       ),
     );
 
@@ -266,30 +269,31 @@ class AppBackground extends StatelessWidget {
       children: [
         const Positioned.fill(child: ColoredBox(color: AppColors.background)),
         Positioned(
-          top: -140,
-          right: -100,
-          child: _blob(AppColors.violet.withValues(alpha: 0.16), 340),
-        ),
-        Positioned(
-          top: 120,
-          left: -160,
-          child: _blob(AppColors.primary.withValues(alpha: 0.12), 320),
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 380,
+          child: IgnorePointer(
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFFE65100),
+                    Color(0xFFBF360C),
+                    Color(0xFF4E1D06),
+                    Color(0xFF150A03),
+                    Color(0xFF070607),
+                  ],
+                  stops: [0.0, 0.22, 0.50, 0.78, 1.0],
+                ),
+              ),
+            ),
+          ),
         ),
         Positioned.fill(child: child),
       ],
-    );
-  }
-
-  Widget _blob(Color color, double size) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
-        ),
-      ),
     );
   }
 }

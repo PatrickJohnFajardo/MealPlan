@@ -5,6 +5,7 @@ import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/meal_loading_animation.dart';
+import 'main_shell.dart';
 import '../widgets/vote_button.dart';
 
 class MenuManagementScreen extends ConsumerStatefulWidget {
@@ -26,6 +27,15 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
   Widget build(BuildContext context) {
     final dishesAsync = ref.watch(allDishesStreamProvider);
 
+    ref.listen<int>(addDishTriggerProvider, (prev, next) {
+      if (prev != next) _openDishDialog(context);
+    });
+
+    // Auto-sync the Google Sheet every time the Search tab is opened.
+    ref.listen<int>(navIndexProvider, (prev, next) {
+      if (next == 1 && prev != 1) _syncFromSheets();
+    });
+
     return Scaffold(
       body: AppBackground(
         child: SafeArea(
@@ -33,7 +43,8 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 20.0, vertical: 16.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -47,54 +58,51 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
 
                     // Dish List Stream
                     Expanded(
-                      child: dishesAsync.when(
-                        data: (dishes) => _buildDishList(dishes),
-                        loading: () => const Center(
-                          child: MealLoadingAnimation(
-                            message: 'LOADING CATALOG',
-                            width: 150,
-                            height: 95,
-                          ),
-                        ),
-                        error: (err, _) => Center(
-                          child: AppCard(
-                            child: Padding(
-                              padding: const EdgeInsets.all(20),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.error_outline_rounded,
-                                      color: AppColors.danger, size: 36),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    'Error loading dishes: $err',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                        color: AppColors.textSecondary),
+                      child: _isImporting
+                          ? const Center(
+                              child: MealLoadingAnimation(
+                                message: 'SYNCING MENU',
+                                width: 150,
+                                height: 95,
+                              ),
+                            )
+                          : dishesAsync.when(
+                              data: (dishes) => _buildDishList(dishes),
+                              loading: () => const Center(
+                                child: MealLoadingAnimation(
+                                  message: 'LOADING CATALOG',
+                                  width: 150,
+                                  height: 95,
+                                ),
+                              ),
+                              error: (err, _) => Center(
+                                child: AppCard(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(20),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.error_outline_rounded,
+                                            color: AppColors.danger, size: 36),
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          'Error loading dishes: $err',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                              color: AppColors.textSecondary),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                      ),
                     ),
                   ],
                 ),
               ),
             ),
           ),
-        ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openDishDialog(context),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 4,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text(
-          'Add Dish',
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
     );
@@ -112,7 +120,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
           shape: const CircleBorder(side: BorderSide(color: AppColors.border)),
           child: InkWell(
             customBorder: const CircleBorder(),
-            onTap: () => Navigator.of(context).maybePop(),
+            onTap: () => ref.read(navIndexProvider.notifier).state = 0,
             child: const SizedBox(
               width: 40,
               height: 40,
@@ -143,36 +151,6 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
             ],
           ),
         ),
-        // Import from Google Sheet Action
-        Tooltip(
-          message: 'Import from Google Sheet',
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              backgroundColor: AppColors.surface,
-              foregroundColor: AppColors.primary,
-              side: const BorderSide(color: AppColors.border),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            ),
-            onPressed: _isImporting ? null : _confirmImportFromSheets,
-            icon: _isImporting
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.primary,
-                    ),
-                  )
-                : const Icon(Icons.cloud_download_outlined, size: 18),
-            label: Text(
-              _isImporting ? 'Importing…' : 'Sync Sheet',
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -197,7 +175,8 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
             onChanged: (val) => setState(() => _searchQuery = val),
             decoration: InputDecoration(
               hintText: 'Search dishes or family (e.g. Adobo, Sinigang)…',
-              hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13.5),
+              hintStyle:
+                  const TextStyle(color: AppColors.textMuted, fontSize: 13.5),
               prefixIcon: const Icon(Icons.search_rounded,
                   color: AppColors.textSecondary, size: 20),
               suffixIcon: _searchQuery.isNotEmpty
@@ -270,9 +249,11 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                 // Active only toggle
                 InkWell(
                   borderRadius: BorderRadius.circular(999),
-                  onTap: () => setState(() => _onlyActiveFilter = !_onlyActiveFilter),
+                  onTap: () =>
+                      setState(() => _onlyActiveFilter = !_onlyActiveFilter),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: _onlyActiveFilter
                           ? AppColors.successSoft
@@ -487,7 +468,8 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                         ),
                       ),
                       if (dish.family.isNotEmpty &&
-                          dish.family.toLowerCase() != dish.name.toLowerCase()) ...[
+                          dish.family.toLowerCase() !=
+                              dish.name.toLowerCase()) ...[
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -646,30 +628,18 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Your Firestore catalog is ready! You can import all dishes\n'
-              'from your Google Sheet with one click, or add them manually.',
+              'Your menu syncs automatically from your Google Sheet,\n'
+              'or you can add dishes manually.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.textSecondary, fontSize: 13.5),
             ),
             const SizedBox(height: 24),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                VoteButton(
-                  label: 'Import from Sheet',
-                  icon: Icons.cloud_download_outlined,
-                  isFilled: true,
-                  onPressed: _confirmImportFromSheets,
-                  height: 46,
-                ),
-                const SizedBox(width: 12),
-                VoteButton(
-                  label: 'Add Manually',
-                  icon: Icons.add_rounded,
-                  onPressed: () => _openDishDialog(context),
-                  height: 46,
-                ),
-              ],
+            VoteButton(
+              label: 'Add Manually',
+              icon: Icons.add_rounded,
+              isFilled: true,
+              onPressed: () => _openDishDialog(context),
+              height: 46,
             ),
           ],
         ),
@@ -688,8 +658,9 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     final proteinCtrl = TextEditingController(text: dish?.protein ?? '');
     final styleCtrl = TextEditingController(text: dish?.cookingStyle ?? '');
     String category = dish?.category ?? 'Main';
-    final Set<PlanTier> selectedTiers =
-        dish != null ? dish.tiers.toSet() : {PlanTier.standard, PlanTier.premium};
+    final Set<PlanTier> selectedTiers = dish != null
+        ? dish.tiers.toSet()
+        : {PlanTier.standard, PlanTier.premium};
     bool isActive = dish?.isActive ?? true;
 
     await showDialog(
@@ -914,7 +885,8 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                                 Navigator.of(ctx).pop();
                               }
                             },
-                            child: Text(isEditing ? 'Save Changes' : 'Add Dish'),
+                            child:
+                                Text(isEditing ? 'Save Changes' : 'Add Dish'),
                           ),
                         ],
                       ),
@@ -965,74 +937,30 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
   // Google Sheets One-Click Migration
   // ---------------------------------------------------------------------------
 
-  Future<void> _confirmImportFromSheets() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.cloud_download_outlined, color: AppColors.primary),
-            SizedBox(width: 10),
-            Text('Sync from Google Sheets'),
-          ],
-        ),
-        content: const Text(
-          'This will read all Mains and Sides from your published Google Sheet '
-          'and import them into Firestore.\n\n'
-          'Existing dishes will be updated without duplicates. Continue?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Start Import'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm != true) return;
-
+  Future<void> _syncFromSheets() async {
+    if (_isImporting) return;
     setState(() => _isImporting = true);
 
     try {
       final sheetService = ref.read(sheetServiceProvider);
       final firestoreService = ref.read(firestoreServiceProvider);
 
-      int totalImported = 0;
-
       // Fetch dishes for each tier and import into Firestore
       for (final tier in PlanTier.values) {
         final tierDishes = await sheetService.fetchMenuForTier(tier);
         if (tierDishes.isNotEmpty) {
-          final count = await firestoreService.importDishes(
+          await firestoreService.importDishes(
             tierDishes,
             defaultTier: tier,
           );
-          totalImported += count;
         }
-      }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.success,
-            content: Text(
-              'Successfully synced $totalImported dishes to Firestore!',
-            ),
-          ),
-        );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppColors.danger,
-            content: Text('Failed to import dishes: $e'),
+            content: Text('Failed to sync menu: $e'),
           ),
         );
       }

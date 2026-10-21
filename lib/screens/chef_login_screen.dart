@@ -6,7 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
 import '../models/chef_account.dart';
 import '../providers/providers.dart';
-import 'tier_selection_screen.dart';
+import 'main_shell.dart';
 
 class ChefLoginScreen extends ConsumerStatefulWidget {
   const ChefLoginScreen({super.key});
@@ -191,7 +191,7 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
       await Future.delayed(const Duration(milliseconds: 200));
       if (mounted) {
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const TierSelectionScreen()),
+          MaterialPageRoute(builder: (_) => const MainShell()),
         );
       }
     } else {

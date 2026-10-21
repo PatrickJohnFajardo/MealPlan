@@ -555,8 +555,8 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
           SizedBox(
             width: double.infinity,
             child: VoteButton(
-              label: 'Return to tiers',
-              icon: Icons.grid_view_rounded,
+              label: 'Home',
+              icon: Icons.home_rounded,
               isFilled: true,
               onPressed: () {
                 ref.invalidate(todayAllMealPlansProvider);
@@ -689,7 +689,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
               SizedBox(
                 width: double.infinity,
                 child: VoteButton(
-                  label: 'Return to tiers',
+                  label: 'Home',
                   icon: Icons.arrow_back_rounded,
                   onPressed: () {
                     Navigator.of(context).maybePop();
