@@ -93,13 +93,16 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                     AppCard(
-                      onTap: () {
+                      onTap: () async {
+                        await ref.read(sessionServiceProvider).clearSession();
                         ref.read(activeChefProvider.notifier).state = null;
                         ref.read(navIndexProvider.notifier).state = 0;
-                        Navigator.of(context).pushReplacement(
-                          MaterialPageRoute(
-                              builder: (_) => const ChefLoginScreen()),
-                        );
+                        if (context.mounted) {
+                          Navigator.of(context).pushReplacement(
+                            MaterialPageRoute(
+                                builder: (_) => const ChefLoginScreen()),
+                          );
+                        }
                       },
                       child: const Row(
                         children: [

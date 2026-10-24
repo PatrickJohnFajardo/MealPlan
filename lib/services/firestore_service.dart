@@ -78,12 +78,40 @@ class FirestoreService {
     return null;
   }
 
+  /// Finds a chef account by their unique ID.
+  Future<ChefAccount?> getChefById(String chefId) async {
+    try {
+      final doc = await _db.collection('chefs').doc(chefId).get();
+      if (doc.exists && doc.data() != null) {
+        return ChefAccount.fromFirestore(doc.data()!, doc.id);
+      }
+    } catch (_) {}
+
+    for (final chef in ChefAccount.defaultChefs) {
+      if (chef.id == chefId) {
+        return chef;
+      }
+    }
+
+    return null;
+  }
+
   /// Saves or updates a chef account in Firestore.
   Future<void> saveChef(ChefAccount chef) async {
     await _db
         .collection('chefs')
         .doc(chef.id)
         .set(chef.toFirestore(), SetOptions(merge: true));
+  }
+
+  /// Updates the refresh token for a chef in Firestore.
+  Future<void> updateChefRefreshToken(String chefId, String refreshToken) async {
+    try {
+      await _db.collection('chefs').doc(chefId).set({
+        'refreshToken': refreshToken,
+        'lastLoginAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {}
   }
 
   /// Updates the 4-digit PIN for a chef in Firestore.
@@ -157,6 +185,27 @@ class FirestoreService {
           plans.add(MealPlan.fromFirestore(data));
         }
       }
+      return plans;
+    });
+  }
+
+  /// Realtime stream of recent locked meal plans across all dates, sorted newest first.
+  Stream<List<MealPlan>> streamRecentMealPlans({int limit = 30}) {
+    return _db
+        .collection('winning_meals')
+        .limit(limit)
+        .snapshots()
+        .map((snapshot) {
+      final plans = <MealPlan>[];
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        if (data['tier'] != null &&
+            data['mainDish'] != null &&
+            data['sideDish'] != null) {
+          plans.add(MealPlan.fromFirestore(data));
+        }
+      }
+      plans.sort((a, b) => b.lockedAt.compareTo(a.lockedAt));
       return plans;
     });
   }

@@ -29,7 +29,15 @@ class ChefAccount {
     password: '',
   );
 
-  static const List<ChefAccount> defaultChefs = [chef1, chef2];
+  static const chef3 = ChefAccount(
+    id: 'chef_3',
+    name: 'CHEF 3',
+    phone: '9111111111',
+    pin: '1111',
+    password: '',
+  );
+
+  static const List<ChefAccount> defaultChefs = [chef1, chef2, chef3];
 
   Map<String, dynamic> toFirestore() {
     return {
