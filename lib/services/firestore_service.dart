@@ -24,7 +24,8 @@ class FirestoreService {
   // Chef Accounts & Authentication
   // ---------------------------------------------------------------------------
 
-  /// Seeds default chef accounts (Chef 1 and Chef 2) to Firestore if not already present.
+  /// Seeds default chef accounts (VIP Scale and Jen) to Firestore if not already present,
+  /// and migrates legacy "CHEF 1" / "CHEF 2" names.
   Future<void> seedChefsIfNeeded() async {
     try {
       for (final chef in ChefAccount.defaultChefs) {
@@ -32,6 +33,11 @@ class FirestoreService {
         final snapshot = await docRef.get();
         if (!snapshot.exists) {
           await docRef.set(chef.toFirestore());
+        } else {
+          final existingName = (snapshot.data()?['name'] as String? ?? '').toUpperCase();
+          if (existingName == 'CHEF 1' || existingName == 'CHEF 2') {
+            await docRef.update({'name': chef.name});
+          }
         }
       }
     } catch (_) {}
@@ -151,7 +157,9 @@ class FirestoreService {
       final plans = <MealPlan>[];
       for (final doc in snapshot.docs) {
         final data = doc.data();
-        if (data['tier'] != null &&
+        final tierStr = (data['tier'] as String? ?? '').toLowerCase();
+        if (tierStr != 'jen' &&
+            data['tier'] != null &&
             data['mainDish'] != null &&
             data['sideDish'] != null) {
           plans.add(MealPlan.fromFirestore(data));
@@ -173,7 +181,9 @@ class FirestoreService {
 
       for (final doc in snapshot.docs) {
         final data = doc.data();
-        if (data['tier'] != null &&
+        final tierStr = (data['tier'] as String? ?? '').toLowerCase();
+        if (tierStr != 'jen' &&
+            data['tier'] != null &&
             data['mainDish'] != null &&
             data['sideDish'] != null) {
           plans.add(MealPlan.fromFirestore(data));
@@ -201,14 +211,38 @@ class FirestoreService {
   Future<void> deleteMealPlan({
     required String date,
     required PlanTier tier,
+    String? docId,
   }) async {
-    final docId = '${date}_${tier.name}';
+    final targetId = (docId != null && docId.isNotEmpty)
+        ? docId
+        : '${date}_${tier.name}';
     try {
-      await _db.collection('winning_meals').doc(docId).delete();
+      await _db.collection('winning_meals').doc(targetId).delete();
     } catch (_) {}
     try {
-      await _db.collection('meal_plans').doc(docId).delete();
+      await _db.collection('meal_plans').doc(targetId).delete();
     } catch (_) {}
+  }
+
+  /// Realtime stream of meal plan history (newest first).
+  Stream<List<MealPlan>> streamMealPlanHistory() {
+    return _db.collection('winning_meals').snapshots().map((snapshot) {
+      final plans = <MealPlan>[];
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        final tierStr = (data['tier'] as String? ?? '').toLowerCase();
+        if (tierStr == 'jen') continue;
+        if (data['mainDish'] != null && data['sideDish'] != null) {
+          plans.add(MealPlan.fromFirestore(data, id: doc.id));
+        }
+      }
+      plans.sort((a, b) {
+        final dateCmp = b.date.compareTo(a.date);
+        if (dateCmp != 0) return dateCmp;
+        return b.lockedAt.compareTo(a.lockedAt);
+      });
+      return plans;
+    });
   }
 
   // ---------------------------------------------------------------------------

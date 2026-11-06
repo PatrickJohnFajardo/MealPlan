@@ -1,6 +1,5 @@
 enum PlanTier {
   fastFood,
-  jen,
   standard,
   premium;
 
@@ -8,8 +7,6 @@ enum PlanTier {
     switch (this) {
       case PlanTier.fastFood:
         return 'FASTFOOD';
-      case PlanTier.jen:
-        return 'JEN';
       case PlanTier.standard:
         return 'STANDARD';
       case PlanTier.premium:

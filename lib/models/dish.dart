@@ -84,7 +84,12 @@ class Dish {
 
     if (rawTiers is List) {
       for (final t in rawTiers) {
-        parsedTiers.add(PlanTier.fromString(t.toString()));
+        final str = t.toString();
+        if (str.toLowerCase() == 'jen') continue;
+        final tier = PlanTier.fromString(str);
+        if (!parsedTiers.contains(tier)) {
+          parsedTiers.add(tier);
+        }
       }
     }
 

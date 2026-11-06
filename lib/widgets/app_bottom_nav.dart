@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Bottom navigation: Home | Search | + | History | Profile.
-/// The centre "+" is a raised circular action button; the rest are
+/// Bottom navigation: Home | Dishes | Add Dish | History.
+/// The centre "Add Dish" is a styled pill action button; the rest are
 /// icon + label tabs that highlight in the app's orange when selected.
 class AppBottomNav extends StatelessWidget {
-  /// 0 = Home, 1 = Search, 3 = History, 4 = Profile (2 is the + action).
+  /// 0 = Home, 1 = Dishes, 3 = History (2 is the Add Dish action).
   final int currentIndex;
   final ValueChanged<int> onTap;
 
@@ -38,14 +38,52 @@ class AppBottomNav extends StatelessWidget {
           height: 72,
           child: Row(
             children: [
-              _item(0, Icons.home_outlined, Icons.home_rounded, 'Home'),
-              _item(1, Icons.search_rounded, Icons.search_rounded, 'Search'),
-              Expanded(child: Center(child: _centerButton())),
+              _assetItem(0, 'assets/images/lunchbox.png', 'Home'),
+              _item(1, Icons.search_rounded, Icons.search_rounded, 'Dishes'),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Center(child: _centerButton()),
+              ),
               _item(3, Icons.history_rounded, Icons.history_rounded, 'History'),
-              _item(
-                  4, Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _assetItem(int index, String assetPath, String label) {
+    final selected = currentIndex == index;
+    final color = selected ? AppColors.primary : AppColors.textMuted;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        splashColor: AppColors.primary.withValues(alpha: 0.2),
+        highlightColor: AppColors.primary.withValues(alpha: 0.1),
+        onTap: () => onTap(index),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedScale(
+              scale: selected ? 1.1 : 1.0,
+              duration: const Duration(milliseconds: 180),
+              child: Image.asset(
+                assetPath,
+                width: 24,
+                height: 24,
+                color: color,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -87,10 +125,10 @@ class AppBottomNav extends StatelessWidget {
     return GestureDetector(
       onTap: () => onTap(2),
       child: Container(
-        width: 56,
-        height: 56,
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
+          borderRadius: BorderRadius.circular(14),
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -98,7 +136,16 @@ class AppBottomNav extends StatelessWidget {
           ),
           boxShadow: AppShadows.glow(AppColors.primary),
         ),
-        child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
+        alignment: Alignment.center,
+        child: const Text(
+          'Add Dish',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.2,
+          ),
+        ),
       ),
     );
   }

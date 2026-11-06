@@ -1,6 +1,7 @@
 import 'plan_tier.dart';
 
 class MealPlan {
+  final String id;
   final String date;
   final PlanTier tier;
   final String mainDish;
@@ -9,6 +10,7 @@ class MealPlan {
   final DateTime lockedAt;
 
   const MealPlan({
+    this.id = '',
     required this.date,
     required this.tier,
     required this.mainDish,
@@ -28,10 +30,13 @@ class MealPlan {
     };
   }
 
-  factory MealPlan.fromFirestore(Map<String, dynamic> data) {
+  factory MealPlan.fromFirestore(Map<String, dynamic> data, {String id = ''}) {
+    final date = data['date'] as String? ?? '';
+    final tier = PlanTier.fromString(data['tier'] as String? ?? 'standard');
     return MealPlan(
-      date: data['date'] as String? ?? '',
-      tier: PlanTier.fromString(data['tier'] as String? ?? 'standard'),
+      id: id.isNotEmpty ? id : '${date}_${tier.name}',
+      date: date,
+      tier: tier,
       mainDish: data['mainDish'] as String? ?? '',
       sideDish: data['sideDish'] as String? ?? '',
       chefName: data['chefName'] as String? ?? '',

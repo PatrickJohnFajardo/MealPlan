@@ -132,7 +132,6 @@ final todayAllMealPlansProvider =
   yield* firestoreService.streamAllMealPlansForDate(today).map((plans) {
     final map = <PlanTier, MealPlan?>{
       PlanTier.fastFood: null,
-      PlanTier.jen: null,
       PlanTier.standard: null,
       PlanTier.premium: null,
     };
@@ -141,6 +140,16 @@ final todayAllMealPlansProvider =
     }
     return map;
   });
+});
+
+/// Live stream of all locked-in meal plans (History tab).
+final mealPlanHistoryProvider = StreamProvider<List<MealPlan>>((ref) async* {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+
+  final firestoreService = ref.read(firestoreServiceProvider);
+  yield* firestoreService.streamMealPlanHistory();
 });
 
 // -----------------------------------------------------------------------------
@@ -243,6 +252,33 @@ class VotingNotifier extends StateNotifier<VotingState> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList(_mainsPrefKey(tier), _seenMains.toList());
       await prefs.setStringList(_sidesPrefKey(tier), _seenSides.toList());
+    } catch (_) {}
+  }
+
+  /// Removes a deleted meal plan's dishes from today's seen cache so they can be rerolled immediately.
+  Future<void> releaseDishesForReroll({
+    required PlanTier tier,
+    required String mainDish,
+    required String sideDish,
+  }) async {
+    final mainKey = mainDish.trim().toLowerCase();
+    final sideKey = sideDish.trim().toLowerCase();
+    if (_tier == tier) {
+      _seenMains.remove(mainKey);
+      _seenSides.remove(sideKey);
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final mainsKey = _mainsPrefKey(tier);
+      final sidesKey = _sidesPrefKey(tier);
+      final storedMains = (prefs.getStringList(mainsKey) ?? [])
+          .where((s) => s.trim().toLowerCase() != mainKey)
+          .toList();
+      final storedSides = (prefs.getStringList(sidesKey) ?? [])
+          .where((s) => s.trim().toLowerCase() != sideKey)
+          .toList();
+      await prefs.setStringList(mainsKey, storedMains);
+      await prefs.setStringList(sidesKey, storedSides);
     } catch (_) {}
   }
 

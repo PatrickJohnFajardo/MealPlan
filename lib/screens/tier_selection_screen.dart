@@ -8,6 +8,7 @@ import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/meal_loading_animation.dart';
+import 'main_shell.dart';
 import 'voting_screen.dart';
 
 class TierSelectionScreen extends ConsumerWidget {
@@ -32,6 +33,7 @@ class TierSelectionScreen extends ConsumerWidget {
                   children: [
                     // Top nav bar
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         // Static 3D burger (no rotation / gestures)
                         SizedBox(
@@ -51,6 +53,7 @@ class TierSelectionScreen extends ConsumerWidget {
                             ),
                           ),
                         ),
+                        _buildUserCircleButton(ref),
                       ],
                     ),
 
@@ -74,7 +77,7 @@ class TierSelectionScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Today\'s meal plans',
+                      'What Meal Dish for today?',
                       style: TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 28,
@@ -102,7 +105,6 @@ class TierSelectionScreen extends ConsumerWidget {
                             children: [
                               for (final tier in const [
                                 PlanTier.fastFood,
-                                PlanTier.jen,
                                 PlanTier.standard,
                                 PlanTier.premium,
                               ]) ...[
@@ -182,6 +184,59 @@ class TierSelectionScreen extends ConsumerWidget {
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUserCircleButton(WidgetRef ref) {
+    final chef = ref.watch(activeChefProvider);
+    final name = chef == null ? 'Chef' : _titleCase(chef.name);
+    final initials = name
+        .split(' ')
+        .where((p) => p.isNotEmpty)
+        .map((p) => p[0])
+        .take(2)
+        .join()
+        .toUpperCase();
+
+    return Tooltip(
+      message: '$name · Profile',
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => ref.read(navIndexProvider.notifier).state = 4,
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              gradient: AppGradients.primary,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.18),
+                width: 1.5,
+              ),
+              boxShadow: AppShadows.glow(AppColors.primary),
+            ),
+            alignment: Alignment.center,
+            child: chef != null && initials.isNotEmpty
+                ? Text(
+                    initials,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                    ),
+                  )
+                : const Icon(
+                    Icons.person_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
           ),
         ),
       ),
@@ -337,6 +392,10 @@ class TierSelectionScreen extends ConsumerWidget {
   }
 
   static String _titleCase(String s) {
+    if (s.toUpperCase() == 'VIP SCALE' || s.toUpperCase() == 'CHEF 1') {
+      return 'VIP Scale';
+    }
+    if (s.toUpperCase() == 'CHEF 2') return 'Jen';
     return s
         .toLowerCase()
         .split(' ')

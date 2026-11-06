@@ -33,15 +33,36 @@ class ProfileScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: 24),
-                    const Text(
-                      'Profile',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.8,
-                      ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Material(
+                          color: AppColors.surface,
+                          shape: const CircleBorder(
+                              side: BorderSide(color: AppColors.border)),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () =>
+                                ref.read(navIndexProvider.notifier).state = 0,
+                            child: const SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Icon(Icons.arrow_back_rounded,
+                                  size: 20, color: AppColors.textPrimary),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        const Text(
+                          'Profile',
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.8,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 24),
                     AppCard(
@@ -127,6 +148,10 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   static String _titleCase(String s) {
+    if (s.toUpperCase() == 'VIP SCALE' || s.toUpperCase() == 'CHEF 1') {
+      return 'VIP Scale';
+    }
+    if (s.toUpperCase() == 'CHEF 2') return 'Jen';
     return s
         .toLowerCase()
         .split(' ')

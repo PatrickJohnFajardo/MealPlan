@@ -15,7 +15,7 @@ class ChefAccount {
 
   static const chef1 = ChefAccount(
     id: 'chef_1',
-    name: 'CHEF 1',
+    name: 'VIP Scale',
     phone: '9150411673',
     pin: '1111',
     password: '',
@@ -23,7 +23,7 @@ class ChefAccount {
 
   static const chef2 = ChefAccount(
     id: 'chef_2',
-    name: 'CHEF 2',
+    name: 'Jen',
     phone: '9072285409',
     pin: '2222',
     password: '',
@@ -42,9 +42,18 @@ class ChefAccount {
   }
 
   factory ChefAccount.fromFirestore(Map<String, dynamic> data, [String? docId]) {
+    final resolvedId = docId ?? data['id'] ?? '';
+    String resolvedName = data['name'] ?? '';
+    if (resolvedName.toUpperCase() == 'CHEF 1' ||
+        (resolvedId == 'chef_1' && resolvedName.isEmpty)) {
+      resolvedName = chef1.name;
+    } else if (resolvedName.toUpperCase() == 'CHEF 2' ||
+        (resolvedId == 'chef_2' && resolvedName.isEmpty)) {
+      resolvedName = chef2.name;
+    }
     return ChefAccount(
-      id: docId ?? data['id'] ?? '',
-      name: data['name'] ?? '',
+      id: resolvedId,
+      name: resolvedName,
       phone: data['phone']?.toString() ?? '',
       pin: data['pin']?.toString() ?? '1111',
       password: data['password']?.toString() ?? '',

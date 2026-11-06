@@ -143,9 +143,9 @@ void main() {
         const Dish(name: 'Atchara', family: 'Atchara', category: 'Side'),
       ];
 
-      // 1. Initialize for Chef 1 and Tier Jen
+      // 1. Initialize for Chef 1 and Tier Standard
       notifier.initializeForTier(
-        tier: PlanTier.jen,
+        tier: PlanTier.standard,
         eligibleDishes: dishes,
         chefName: ChefAccount.chef1.name,
       );
@@ -173,13 +173,13 @@ void main() {
       notifier.toggleLockSide();
       expect(notifier.state.isSideLocked, isTrue);
 
-      // 6. Global Lock In: Submits both for Jen tier under Chef 1
+      // 6. Global Lock In: Submits both for Standard tier under Chef 1
       await notifier.lockIn();
       expect(notifier.state.step, VotingStep.submitted);
       expect(notifier.state.currentMain, isNotNull);
       expect(notifier.state.currentSide, isNotNull);
-      expect(firestoreService.savedPlan?.tier, PlanTier.jen);
-      expect(firestoreService.savedPlan?.chefName, 'CHEF 1');
+      expect(firestoreService.savedPlan?.tier, PlanTier.standard);
+      expect(firestoreService.savedPlan?.chefName, 'VIP Scale');
 
       // 7. Unlock meal plan
       await notifier.unlockMealPlan();

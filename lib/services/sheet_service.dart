@@ -49,10 +49,6 @@ class SheetService {
         mainsUrl = directFastFoodMainsUrl ?? _buildCsvUrl(fastFoodMainsGid);
         sidesUrl = directFastFoodSidesUrl ?? _buildCsvUrl(fastFoodSidesGid);
         break;
-      case PlanTier.jen:
-        mainsUrl = directJenMainsUrl ?? _buildCsvUrl(jenMainsGid);
-        sidesUrl = directJenSidesUrl ?? _buildCsvUrl(jenSidesGid);
-        break;
       case PlanTier.premium:
         mainsUrl = directPremiumMainsUrl ?? _buildCsvUrl(premiumMainsGid);
         sidesUrl = directPremiumSidesUrl ?? _buildCsvUrl(premiumSidesGid);
@@ -116,17 +112,6 @@ class SheetService {
         Dish(name: 'Onion Rings', family: 'OnionRings', category: 'Side'),
         Dish(name: 'Mozzarella Sticks', family: 'MozzSticks', category: 'Side'),
         Dish(name: 'Coleslaw', family: 'Coleslaw', category: 'Side'),
-      ];
-    } else if (tier == PlanTier.jen) {
-      return const [
-        Dish(name: 'Grilled Salmon with Lemon', family: 'Salmon', category: 'Main'),
-        Dish(name: 'Herb Crusted Chicken Breast', family: 'Chicken', category: 'Main'),
-        Dish(name: 'Beef Tenderloin Medallions', family: 'Beef', category: 'Main'),
-        Dish(name: 'Quinoa Veggie Bowl', family: 'Quinoa', category: 'Main'),
-        Dish(name: 'Steamed Asparagus', family: 'Asparagus', category: 'Side'),
-        Dish(name: 'Roasted Sweet Potatoes', family: 'Potato', category: 'Side'),
-        Dish(name: 'Mixed Green Salad', family: 'Salad', category: 'Side'),
-        Dish(name: 'Garlic Broccoli', family: 'Broccoli', category: 'Side'),
       ];
     } else if (tier == PlanTier.premium) {
       return const [

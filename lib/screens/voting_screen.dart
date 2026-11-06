@@ -705,6 +705,10 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
   }
 
   static String _titleCase(String s) {
+    if (s.toUpperCase() == 'VIP SCALE' || s.toUpperCase() == 'CHEF 1') {
+      return 'VIP Scale';
+    }
+    if (s.toUpperCase() == 'CHEF 2') return 'Jen';
     return s
         .toLowerCase()
         .split(' ')

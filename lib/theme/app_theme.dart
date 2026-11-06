@@ -89,8 +89,6 @@ extension PlanTierStyle on PlanTier {
     switch (this) {
       case PlanTier.fastFood:
         return const Color(0xFFF97316);
-      case PlanTier.jen:
-        return const Color(0xFFEC4899);
       case PlanTier.standard:
         return const Color(0xFF0EA5E9);
       case PlanTier.premium:
@@ -102,8 +100,6 @@ extension PlanTierStyle on PlanTier {
     switch (this) {
       case PlanTier.fastFood:
         return Icons.lunch_dining_rounded;
-      case PlanTier.jen:
-        return Icons.favorite_rounded;
       case PlanTier.standard:
         return Icons.restaurant_rounded;
       case PlanTier.premium:
