@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../models/meal_plan.dart';
 import '../models/plan_tier.dart';
+import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/meal_loading_animation.dart';
 import 'main_shell.dart';
+import 'notification_screen.dart';
 import 'voting_screen.dart';
 
 class TierSelectionScreen extends ConsumerWidget {
@@ -31,9 +33,10 @@ class TierSelectionScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Top nav bar
+                    // Top nav bar: 3D burger on left, notification bell & user avatar on right
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         // Static 3D burger (no rotation / gestures)
                         SizedBox(
@@ -53,7 +56,14 @@ class TierSelectionScreen extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        _buildUserCircleButton(ref),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildNotificationBell(context, ref),
+                            const SizedBox(width: 10),
+                            _buildUserCircleButton(ref),
+                          ],
+                        ),
                       ],
                     ),
 
@@ -401,5 +411,69 @@ class TierSelectionScreen extends ConsumerWidget {
         .split(' ')
         .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1))
         .join(' ');
+  }
+
+  Widget _buildNotificationBell(BuildContext context, WidgetRef ref) {
+    final hasUnread = ref.watch(hasUnreadNotificationsProvider);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      splashColor: const Color(0xFFFF7A00).withValues(alpha: 0.20),
+      highlightColor: const Color(0xFFFF9100).withValues(alpha: 0.10),
+      onTap: () => NotificationScreen.open(context),
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: const Color(0xFF161519),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.10),
+            width: 1.0,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.25),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            const Icon(
+              Icons.notifications_outlined,
+              color: AppColors.textPrimary,
+              size: 22,
+            ),
+            if (hasUnread)
+              Positioned(
+                top: 9,
+                right: 9,
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFFEF4444),
+                    border: Border.all(
+                      color: const Color(0xFF161519),
+                      width: 1.5,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x99EF4444),
+                        blurRadius: 6,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }

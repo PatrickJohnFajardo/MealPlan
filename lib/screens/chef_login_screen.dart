@@ -26,6 +26,7 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
 
   // PIN step state
   bool _isPinStep = false;
+  bool _isCheckingSession = true;
   ChefAccount? _selectedChef;
   String _enteredPin = '';
   String? _pinError;
@@ -93,10 +94,44 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
       ),
     );
 
-    // Ensure Firestore chef accounts are seeded
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(firestoreServiceProvider).seedChefsIfNeeded();
+    // Ensure Firestore chef accounts are seeded and check for saved refresh token session
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await ref.read(firestoreServiceProvider).seedChefsIfNeeded();
+      await _checkSavedSession();
     });
+  }
+
+  /// Checks if a valid refresh token exists on this device.
+  /// If found, restores the chef identity and immediately presents the Enter PIN keypad.
+  Future<void> _checkSavedSession() async {
+    try {
+      final sessionService = ref.read(sessionServiceProvider);
+      final session = await sessionService.getSavedSession();
+
+      if (session != null && session.chefId.isNotEmpty) {
+        final firestoreService = ref.read(firestoreServiceProvider);
+        ChefAccount? chef = await firestoreService.getChefById(session.chefId);
+        if (chef == null && session.phone.isNotEmpty) {
+          chef = await firestoreService.getChefByPhone(session.phone);
+        }
+
+        if (chef != null && mounted) {
+          setState(() {
+            _selectedChef = chef;
+            _phoneController.text = chef!.phone;
+            _isPinStep = true;
+            _isCheckingSession = false;
+          });
+          return;
+        }
+      }
+    } catch (_) {}
+
+    if (mounted) {
+      setState(() {
+        _isCheckingSession = false;
+      });
+    }
   }
 
   @override
@@ -155,6 +190,13 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
         });
         return;
       }
+
+      // Generate & persist refresh token for this device session
+      try {
+        final sessionService = ref.read(sessionServiceProvider);
+        final token = await sessionService.createAndSaveSession(chef);
+        await firestoreService.updateChefRefreshToken(chef.id, token);
+      } catch (_) {}
 
       setState(() {
         _isLoading = false;
@@ -316,6 +358,17 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_isCheckingSession) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF070607),
+        body: Center(
+          child: CircularProgressIndicator(
+            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF7A00)),
+          ),
+        ),
+      );
+    }
+
     // 3D model path: on web use copied web/models path; on mobile use asset path
     final modelSource = kIsWeb
         ? 'models/foodie_model.glb'
@@ -465,7 +518,7 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Text(
-                                '+63${_phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : '9150411673'}',
+                                '+63${(_selectedChef != null && _selectedChef!.phone.isNotEmpty) ? _selectedChef!.phone : (_phoneController.text.trim().isNotEmpty ? _phoneController.text.trim() : '9150411673')}',
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.inter(
                                   color: Colors.white,
@@ -482,11 +535,14 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                                     .withValues(alpha: 0.35),
                                 highlightColor: const Color(0xFFFF9100)
                                     .withValues(alpha: 0.20),
-                                onTap: () {
+                                onTap: () async {
+                                  await ref.read(sessionServiceProvider).clearSession();
                                   setState(() {
                                     _isPinStep = false;
                                     _enteredPin = '';
                                     _pinError = null;
+                                    _selectedChef = null;
+                                    _passwordController.clear();
                                   });
                                 },
                                 child: const Padding(

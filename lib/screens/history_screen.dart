@@ -2,16 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../models/meal_plan.dart';
+import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/meal_loading_animation.dart';
 import 'main_shell.dart';
 
-class HistoryScreen extends ConsumerWidget {
+class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends ConsumerState<HistoryScreen> {
+  PlanTier? _selectedTier;
+
+  @override
+  Widget build(BuildContext context) {
     final historyAsync = ref.watch(mealPlanHistoryProvider);
 
     return Scaffold(
@@ -27,11 +35,32 @@ class HistoryScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildTopBar(ref),
-                    const SizedBox(height: 16),
+                    _buildTopBar(),
+                    const SizedBox(height: 12),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _buildFilterChip(null, 'All Tiers'),
+                          const SizedBox(width: 8),
+                          for (final tier in PlanTier.values) ...[
+                            _buildFilterChip(tier, tier.prettyName),
+                            const SizedBox(width: 8),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                     Expanded(
                       child: historyAsync.when(
-                        data: (plans) => _buildHistoryList(context, ref, plans),
+                        data: (plans) {
+                          final filtered = _selectedTier == null
+                              ? plans
+                              : plans
+                                  .where((p) => p.tier == _selectedTier)
+                                  .toList();
+                          return _buildHistoryList(context, filtered);
+                        },
                         loading: () => const Center(
                           child: MealLoadingAnimation(
                             message: 'LOADING HISTORY',
@@ -69,7 +98,7 @@ class HistoryScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildTopBar(WidgetRef ref) {
+  Widget _buildTopBar() {
     return Row(
       children: [
         Material(
@@ -112,9 +141,39 @@ class HistoryScreen extends ConsumerWidget {
     );
   }
 
+  Widget _buildFilterChip(PlanTier? tier, String label) {
+    final isSelected = _selectedTier == tier;
+    final color = tier != null ? tier.accent : AppColors.primary;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => setState(() => _selectedTier = tier),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? color.withValues(alpha: 0.22)
+              : Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected ? color : Colors.white.withValues(alpha: 0.10),
+            width: isSelected ? 1.4 : 1.0,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSelected ? Colors.white : Colors.white70,
+            fontSize: 12.5,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildHistoryList(
     BuildContext context,
-    WidgetRef ref,
     List<MealPlan> plans,
   ) {
     if (plans.isEmpty) {
@@ -161,14 +220,13 @@ class HistoryScreen extends ConsumerWidget {
       separatorBuilder: (_, __) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
         final plan = plans[index];
-        return _buildHistoryCard(context, ref, plan);
+        return _buildHistoryCard(context, plan);
       },
     );
   }
 
   Widget _buildHistoryCard(
     BuildContext context,
-    WidgetRef ref,
     MealPlan plan,
   ) {
     final accent = plan.tier.accent;
@@ -237,7 +295,7 @@ class HistoryScreen extends ConsumerWidget {
               ),
               IconButton(
                 tooltip: 'Delete to allow reroll',
-                onPressed: () => _confirmDelete(context, ref, plan),
+                onPressed: () => _confirmDelete(context, plan),
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.dangerSoft,
                   shape: RoundedRectangleBorder(
@@ -309,7 +367,6 @@ class HistoryScreen extends ConsumerWidget {
 
   Future<void> _confirmDelete(
     BuildContext context,
-    WidgetRef ref,
     MealPlan plan,
   ) async {
     final confirmed = await showDialog<bool>(

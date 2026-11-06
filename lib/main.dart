@@ -44,7 +44,7 @@ class MealPlannerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Chef Meal Planner',
+      title: 'Foodie',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       home: const ChefAppRoot(),
