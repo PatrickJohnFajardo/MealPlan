@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/app_notification.dart';
+import '../providers/notification_provider.dart';
+import '../services/push_notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_bottom_nav.dart';
 import 'history_screen.dart';
@@ -17,11 +20,50 @@ final addDishTriggerProvider = StateProvider<int>((ref) => 0);
 /// Hosts a single, persistent bottom navigation bar. Switching tabs swaps
 /// the body in place, so the bar never animates or "zooms" like it does when
 /// each page pushes its own route.
-class MainShell extends ConsumerWidget {
+class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends ConsumerState<MainShell> {
+  final Set<String> _seenNotificationIds = <String>{};
+  bool _initialLoadDone = false;
+
+  @override
+  Widget build(BuildContext context) {
+    // Initialize notification permission / setting
+    final notificationsEnabled = ref.watch(notificationsEnabledProvider);
+
+    // Listen for newly locked meal plans to fire OS/phone notifications
+    ref.listen<AsyncValue<List<AppNotification>>>(
+      notificationsStreamProvider,
+      (prev, next) {
+        final list = next.valueOrNull;
+        if (list == null) return;
+
+        if (!_initialLoadDone) {
+          for (final item in list) {
+            _seenNotificationIds.add(item.id);
+          }
+          _initialLoadDone = true;
+          return;
+        }
+
+        for (final item in list) {
+          if (_seenNotificationIds.add(item.id) && notificationsEnabled) {
+            PushNotificationService.instance.showNotification(
+              id: item.id.hashCode,
+              title: item.title,
+              body:
+                  'Planned by ${item.chefName}: ${item.mainDish} + ${item.sideDish}',
+            );
+          }
+        }
+      },
+    );
+
     final index = ref.watch(navIndexProvider);
     final stackIndex = switch (index) {
       1 => 1,

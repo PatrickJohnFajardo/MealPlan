@@ -151,6 +151,37 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
             ],
           ),
         ),
+        const SizedBox(width: 12),
+        Tooltip(
+          message: 'Add Dish',
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => _openDishDialog(context),
+              child: Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFFF9100), Color(0xFFE65100)],
+                  ),
+                  boxShadow: AppShadows.glow(AppColors.primary),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.add_rounded,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
 import 'chef_login_screen.dart';
@@ -12,6 +13,7 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chef = ref.watch(activeChefProvider);
+    final notificationsEnabled = ref.watch(notificationsEnabledProvider);
     final name = chef == null ? 'Chef' : _titleCase(chef.name);
     final initials = name
         .split(' ')
@@ -87,27 +89,77 @@ class ProfileScreen extends ConsumerWidget {
                           ),
                           const SizedBox(width: 16),
                           Expanded(
+                            child: Text(
+                              name,
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 14),
+                      onTap: () {
+                        ref
+                            .read(notificationsEnabledProvider.notifier)
+                            .setEnabled(!notificationsEnabled);
+                      },
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              notificationsEnabled
+                                  ? Icons.notifications_active_rounded
+                                  : Icons.notifications_none_rounded,
+                              color: AppColors.primary,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          const Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  name,
-                                  style: const TextStyle(
+                                  'Push Notifications',
+                                  style: TextStyle(
                                     color: AppColors.textPrimary,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                const Text(
-                                  'Signed in as chef',
+                                SizedBox(height: 2),
+                                Text(
+                                  'Alert on device when a meal plan is locked',
                                   style: TextStyle(
                                     color: AppColors.textMuted,
-                                    fontSize: 13,
+                                    fontSize: 12.5,
                                   ),
                                 ),
                               ],
                             ),
+                          ),
+                          Switch.adaptive(
+                            value: notificationsEnabled,
+                            activeTrackColor: AppColors.primary,
+                            activeThumbColor: Colors.white,
+                            onChanged: (val) {
+                              ref
+                                  .read(notificationsEnabledProvider.notifier)
+                                  .setEnabled(val);
+                            },
                           ),
                         ],
                       ),

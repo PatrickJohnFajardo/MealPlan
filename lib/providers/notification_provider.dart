@@ -1,7 +1,66 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_notification.dart';
+import '../services/push_notification_service.dart';
 import 'providers.dart';
+
+class NotificationSettingsNotifier extends StateNotifier<bool> {
+  static const String _prefKey = 'push_notifications_enabled';
+
+  NotificationSettingsNotifier() : super(false) {
+    _loadSetting();
+  }
+
+  Future<void> _loadSetting() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool(_prefKey);
+      if (saved != null) {
+        state = saved;
+        if (saved) {
+          await PushNotificationService.instance.requestPermission();
+        }
+      } else {
+        final granted =
+            await PushNotificationService.instance.requestPermission();
+        state = granted;
+        await prefs.setBool(_prefKey, granted);
+      }
+    } catch (_) {}
+  }
+
+  Future<bool> setEnabled(bool enabled) async {
+    if (enabled) {
+      final granted =
+          await PushNotificationService.instance.requestPermission();
+      state = granted;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_prefKey, granted);
+      } catch (_) {}
+      if (granted) {
+        await PushNotificationService.instance.showNotification(
+          id: 100,
+          title: 'Notifications Enabled',
+          body: 'You will now receive alerts when meal plans are locked in.',
+        );
+      }
+      return granted;
+    } else {
+      state = false;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_prefKey, false);
+      } catch (_) {}
+      return false;
+    }
+  }
+}
+
+final notificationsEnabledProvider =
+    StateNotifierProvider<NotificationSettingsNotifier, bool>((ref) {
+  return NotificationSettingsNotifier();
+});
 
 class ReadNotificationsNotifier extends StateNotifier<Set<String>> {
   static const String _prefKey = 'read_notification_ids';

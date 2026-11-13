@@ -95,14 +95,6 @@ class TierSelectionScreen extends ConsumerWidget {
                         letterSpacing: -0.8,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Pick a tier to configure and lock in today\'s menu.',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 14,
-                      ),
-                    ),
 
                     const SizedBox(height: 20),
 
@@ -316,12 +308,23 @@ class TierSelectionScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              AppBadge(
-                label: isLocked ? 'Locked' : 'Ready',
-                color: isLocked ? AppColors.success : AppColors.warning,
-                icon: isLocked
-                    ? Icons.check_circle_rounded
-                    : Icons.schedule_rounded,
+              const SizedBox(width: 12),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.25),
+                    width: 1,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.arrow_forward_rounded,
+                  color: AppColors.primary,
+                  size: 18,
+                ),
               ),
             ],
           ),
@@ -342,25 +345,6 @@ class TierSelectionScreen extends ConsumerWidget {
               ),
             ),
           ],
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Text(
-                isLocked ? 'View or edit' : 'Plan now',
-                style: TextStyle(
-                  color: isLocked ? AppColors.textSecondary : AppColors.primary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                Icons.arrow_forward_rounded,
-                size: 16,
-                color: isLocked ? AppColors.textSecondary : AppColors.primary,
-              ),
-            ],
-          ),
         ],
       ),
     );

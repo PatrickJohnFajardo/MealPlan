@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Bottom navigation: Home | Dishes | Add Dish | History.
-/// The centre "Add Dish" is a styled pill action button; the rest are
-/// icon + label tabs that highlight in the app's orange when selected.
+/// Bottom navigation: Dishes | Home | History.
 class AppBottomNav extends StatelessWidget {
-  /// 0 = Home, 1 = Dishes, 3 = History (2 is the Add Dish action).
+  /// 1 = Dishes, 0 = Home, 3 = History.
   final int currentIndex;
   final ValueChanged<int> onTap;
 
@@ -38,12 +36,8 @@ class AppBottomNav extends StatelessWidget {
           height: 72,
           child: Row(
             children: [
-              _assetItem(0, 'assets/images/lunchbox.png', 'Home'),
               _item(1, Icons.search_rounded, Icons.search_rounded, 'Dishes'),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Center(child: _centerButton()),
-              ),
+              _assetItem(0, 'assets/images/lunchbox.png', 'Home'),
               _item(3, Icons.history_rounded, Icons.history_rounded, 'History'),
             ],
           ),
@@ -116,35 +110,6 @@ class AppBottomNav extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _centerButton() {
-    return GestureDetector(
-      onTap: () => onTap(2),
-      child: Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFFF9100), Color(0xFFE65100)],
-          ),
-          boxShadow: AppShadows.glow(AppColors.primary),
-        ),
-        alignment: Alignment.center,
-        child: const Text(
-          'Add Dish',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.2,
-          ),
         ),
       ),
     );
