@@ -380,7 +380,7 @@ class NotificationScreen extends ConsumerWidget {
 
                                           // Dish description
                                           Text(
-                                            '${notif.mainDish} • ${notif.sideDish}',
+                                            '${notif.mainDish} • ${notif.sideDishDisplay}',
                                             style: const TextStyle(
                                               color: AppColors.textPrimary,
                                               fontSize: 14,

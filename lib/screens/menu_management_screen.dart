@@ -545,6 +545,23 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                             ),
                           ),
                         ),
+                      if (dish.isMain && dish.isSaucy)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'Saucy',
+                            style: TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
                       if (dish.protein.isNotEmpty)
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -693,6 +710,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
         ? dish.tiers.toSet()
         : {PlanTier.standard, PlanTier.premium};
     bool isActive = dish?.isActive ?? true;
+    bool isSaucy = dish?.isSaucy ?? false;
 
     await showDialog(
       context: context,
@@ -786,6 +804,43 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                           setModalState(() => category = set.first);
                         },
                       ),
+                      if (category.toLowerCase() == 'main') ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceMuted,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.soup_kitchen_rounded,
+                                  size: 18, color: AppColors.primary),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text(
+                                  'Saucy dish (side is optional)',
+                                  style: TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Switch.adaptive(
+                                value: isSaucy,
+                                activeTrackColor: AppColors.primary,
+                                activeThumbColor: Colors.white,
+                                onChanged: (val) {
+                                  setModalState(() => isSaucy = val);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 16),
 
                       // Applicable Tiers
@@ -902,6 +957,8 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                                 protein: proteinCtrl.text.trim(),
                                 cookingStyle: styleCtrl.text.trim(),
                                 isActive: isActive,
+                                isSaucy:
+                                    category.toLowerCase() == 'main' && isSaucy,
                               );
 
                               final firestore =

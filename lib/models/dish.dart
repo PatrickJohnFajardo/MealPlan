@@ -26,6 +26,9 @@ class Dish {
   /// Whether the dish is currently active/available in the menu.
   final bool isActive;
 
+  /// Whether this main dish is saucy (making the side dish optional).
+  final bool isSaucy;
+
   const Dish({
     this.id = '',
     required this.name,
@@ -35,6 +38,7 @@ class Dish {
     this.cookingStyle = '',
     this.tiers = const [PlanTier.standard],
     this.isActive = true,
+    this.isSaucy = false,
   });
 
   bool get isMain => category.toLowerCase() == 'main';
@@ -50,6 +54,7 @@ class Dish {
     String? cookingStyle,
     List<PlanTier>? tiers,
     bool? isActive,
+    bool? isSaucy,
   }) {
     return Dish(
       id: id ?? this.id,
@@ -60,6 +65,7 @@ class Dish {
       cookingStyle: cookingStyle ?? this.cookingStyle,
       tiers: tiers ?? this.tiers,
       isActive: isActive ?? this.isActive,
+      isSaucy: isSaucy ?? this.isSaucy,
     );
   }
 
@@ -73,6 +79,7 @@ class Dish {
       'cookingStyle': cookingStyle.trim(),
       'tiers': tiers.map((t) => t.name).toList(),
       'isActive': isActive,
+      'isSaucy': isSaucy,
       'updatedAt': DateTime.now().toIso8601String(),
     };
   }
@@ -102,6 +109,7 @@ class Dish {
       cookingStyle: data['cookingStyle'] as String? ?? '',
       tiers: parsedTiers.isEmpty ? const [PlanTier.standard] : parsedTiers,
       isActive: data['isActive'] as bool? ?? true,
+      isSaucy: data['isSaucy'] as bool? ?? false,
     );
   }
 

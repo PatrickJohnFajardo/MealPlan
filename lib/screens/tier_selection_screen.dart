@@ -340,7 +340,7 @@ class TierSelectionScreen extends ConsumerWidget {
                 children: [
                   _dishRow('Main', plan.mainDish, accent),
                   const SizedBox(height: 8),
-                  _dishRow('Side', plan.sideDish, accent),
+                  _dishRow('Side', plan.sideDishDisplay, accent),
                 ],
               ),
             ),

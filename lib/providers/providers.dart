@@ -29,6 +29,15 @@ final filterServiceProvider =
 /// Active logged-in Chef account (Chef 1 or Chef 2)
 final activeChefProvider = StateProvider<ChefAccount?>((ref) => null);
 
+/// Live stream of all chef accounts in Firestore (used by Manage Chefs)
+final allChefsStreamProvider = StreamProvider<List<ChefAccount>>((ref) async* {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+  final firestoreService = ref.read(firestoreServiceProvider);
+  yield* firestoreService.streamChefs();
+});
+
 /// Currently selected tier ("Jen", "Standard", "Premium")
 final selectedTierProvider = StateProvider<PlanTier?>((ref) => null);
 
@@ -167,10 +176,19 @@ enum VotingStep {
 }
 
 class VotingState {
+  static const Dish noneSideDish = Dish(
+    id: '__none_side__',
+    name: 'None',
+    family: '',
+    category: 'Side',
+  );
+
   final VotingStep step;
   final PlanTier? tier;
   final Dish? currentMain;
   final Dish? currentSide;
+  final bool sideIsNone;
+  final bool sideManuallyChosen;
   final bool isMainLocked;
   final bool isSideLocked;
   final String? errorMessage;
@@ -181,6 +199,8 @@ class VotingState {
     this.tier,
     this.currentMain,
     this.currentSide,
+    this.sideIsNone = false,
+    this.sideManuallyChosen = false,
     this.isMainLocked = false,
     this.isSideLocked = false,
     this.errorMessage,
@@ -191,25 +211,35 @@ class VotingState {
   Dish? get lockedMain => currentMain;
   Dish? get lockedSide => currentSide;
 
+  /// Display text for the current side state ("None" when sideIsNone is true).
+  String get sideDisplayName =>
+      sideIsNone ? 'None' : (currentSide?.name ?? '-');
+
   VotingState copyWith({
     VotingStep? step,
     PlanTier? tier,
     Dish? currentMain,
     Dish? currentSide,
+    bool clearSide = false,
+    bool? sideIsNone,
+    bool? sideManuallyChosen,
     bool? isMainLocked,
     bool? isSideLocked,
     String? errorMessage,
     MealPlan? savedPlan,
+    bool clearSavedPlan = false,
   }) {
     return VotingState(
       step: step ?? this.step,
       tier: tier ?? this.tier,
       currentMain: currentMain ?? this.currentMain,
-      currentSide: currentSide ?? this.currentSide,
+      currentSide: clearSide ? null : (currentSide ?? this.currentSide),
+      sideIsNone: sideIsNone ?? this.sideIsNone,
+      sideManuallyChosen: sideManuallyChosen ?? this.sideManuallyChosen,
       isMainLocked: isMainLocked ?? this.isMainLocked,
       isSideLocked: isSideLocked ?? this.isSideLocked,
       errorMessage: errorMessage ?? this.errorMessage,
-      savedPlan: savedPlan ?? this.savedPlan,
+      savedPlan: clearSavedPlan ? null : (savedPlan ?? this.savedPlan),
     );
   }
 }
@@ -266,21 +296,25 @@ class VotingNotifier extends StateNotifier<VotingState> {
     final mainKey = mainDish.trim().toLowerCase();
     final sideKey = sideDish.trim().toLowerCase();
     if (_tier == tier) {
-      _seenMains.remove(mainKey);
-      _seenSides.remove(sideKey);
+      if (mainKey.isNotEmpty) _seenMains.remove(mainKey);
+      if (sideKey.isNotEmpty) _seenSides.remove(sideKey);
     }
     try {
       final prefs = await SharedPreferences.getInstance();
       final mainsKey = _mainsPrefKey(tier);
       final sidesKey = _sidesPrefKey(tier);
-      final storedMains = (prefs.getStringList(mainsKey) ?? [])
-          .where((s) => s.trim().toLowerCase() != mainKey)
-          .toList();
-      final storedSides = (prefs.getStringList(sidesKey) ?? [])
-          .where((s) => s.trim().toLowerCase() != sideKey)
-          .toList();
-      await prefs.setStringList(mainsKey, storedMains);
-      await prefs.setStringList(sidesKey, storedSides);
+      if (mainKey.isNotEmpty) {
+        final storedMains = (prefs.getStringList(mainsKey) ?? [])
+            .where((s) => s.trim().toLowerCase() != mainKey)
+            .toList();
+        await prefs.setStringList(mainsKey, storedMains);
+      }
+      if (sideKey.isNotEmpty) {
+        final storedSides = (prefs.getStringList(sidesKey) ?? [])
+            .where((s) => s.trim().toLowerCase() != sideKey)
+            .toList();
+        await prefs.setStringList(sidesKey, storedSides);
+      }
     } catch (_) {}
   }
 
@@ -303,8 +337,13 @@ class VotingNotifier extends StateNotifier<VotingState> {
     _loadSeenDishesForToday(tier);
 
     if (existingPlan != null) {
-      _seenMains.add(existingPlan.mainDish.trim().toLowerCase());
-      _seenSides.add(existingPlan.sideDish.trim().toLowerCase());
+      final hasSide = existingPlan.hasSide;
+      if (existingPlan.mainDish.trim().isNotEmpty) {
+        _seenMains.add(existingPlan.mainDish.trim().toLowerCase());
+      }
+      if (hasSide) {
+        _seenSides.add(existingPlan.sideDish.trim().toLowerCase());
+      }
       _saveSeenDishesForToday(tier);
 
       state = VotingState(
@@ -315,11 +354,14 @@ class VotingNotifier extends StateNotifier<VotingState> {
           family: '',
           category: 'Main',
         ),
-        currentSide: Dish(
-          name: existingPlan.sideDish,
-          family: '',
-          category: 'Side',
-        ),
+        currentSide: hasSide
+            ? Dish(
+                name: existingPlan.sideDish,
+                family: '',
+                category: 'Side',
+              )
+            : null,
+        sideIsNone: !hasSide,
         isMainLocked: true,
         isSideLocked: true,
         savedPlan: existingPlan,
@@ -330,6 +372,8 @@ class VotingNotifier extends StateNotifier<VotingState> {
         tier: tier,
         currentMain: null,
         currentSide: null,
+        sideIsNone: false,
+        sideManuallyChosen: false,
         isMainLocked: false,
         isSideLocked: false,
       );
@@ -416,27 +460,75 @@ class VotingNotifier extends StateNotifier<VotingState> {
   }
 
   /// Updates state with the newly selected Main dish.
-  void setMain(Dish dish) {
+  ///
+  /// Saucy main / optional side rule:
+  /// - If the picked Main is saucy and the side is unlocked and was not manually
+  ///   chosen by the chef, set the side to the explicit None state (`sideIsNone: true`).
+  /// - If the picked Main is NOT saucy and the side is currently in the auto-None
+  ///   state (and unlocked), roll a real side dish (`autoRolledSide` if provided by
+  ///   the UI spinner, otherwise `pickNextSide()`).
+  /// - If the chef manually rerolled the side (`sideManuallyChosen: true`), rerolling
+  ///   the main preserves the chef's chosen side dish.
+  void setMain(Dish dish, {Dish? autoRolledSide}) {
     _seenMains.add(dish.name.trim().toLowerCase());
+
+    if (!state.isSideLocked) {
+      if (dish.isSaucy && !state.sideManuallyChosen) {
+        _saveSeenDishesForToday(_tier);
+        state = state.copyWith(
+          currentMain: dish,
+          isMainLocked: false,
+          clearSide: true,
+          sideIsNone: true,
+        );
+        return;
+      } else if (!dish.isSaucy && state.sideIsNone) {
+        final rolledSide = autoRolledSide ?? pickNextSide();
+        if (rolledSide != null) {
+          _seenSides.add(rolledSide.name.trim().toLowerCase());
+        }
+        _saveSeenDishesForToday(_tier);
+        state = state.copyWith(
+          currentMain: dish,
+          isMainLocked: false,
+          currentSide: rolledSide,
+          clearSide: rolledSide == null,
+          sideIsNone: false,
+        );
+        return;
+      }
+    }
+
     _saveSeenDishesForToday(_tier);
     state = state.copyWith(currentMain: dish, isMainLocked: false);
   }
 
   /// Updates state with the newly selected Side dish.
-  void setSide(Dish dish) {
+  /// When [isManual] is true (default), marks the side as manually chosen so
+  /// subsequent main rerolls will not reset it to None.
+  void setSide(Dish dish, {bool isManual = true}) {
     _seenSides.add(dish.name.trim().toLowerCase());
     _saveSeenDishesForToday(_tier);
-    state = state.copyWith(currentSide: dish, isSideLocked: false);
+    state = state.copyWith(
+      currentSide: dish,
+      sideIsNone: false,
+      sideManuallyChosen: isManual ? true : state.sideManuallyChosen,
+      isSideLocked: false,
+    );
   }
 
   /// Updates state with both dishes.
-  void setBoth({Dish? main, Dish? side}) {
+  void setBoth({Dish? main, Dish? side, bool sideIsNone = false}) {
     if (main != null) _seenMains.add(main.name.trim().toLowerCase());
-    if (side != null) _seenSides.add(side.name.trim().toLowerCase());
+    if (side != null && !sideIsNone) {
+      _seenSides.add(side.name.trim().toLowerCase());
+    }
     _saveSeenDishesForToday(_tier);
     state = state.copyWith(
       currentMain: main ?? state.currentMain,
-      currentSide: side ?? state.currentSide,
+      currentSide: sideIsNone ? null : (side ?? state.currentSide),
+      clearSide: sideIsNone,
+      sideIsNone: sideIsNone,
     );
   }
 
@@ -456,16 +548,18 @@ class VotingNotifier extends StateNotifier<VotingState> {
     if (state.currentMain == null) return;
     final nextLocked = !state.isMainLocked;
     state = state.copyWith(isMainLocked: nextLocked);
-    if (nextLocked && state.isSideLocked && state.currentSide != null) {
+    if (nextLocked &&
+        state.isSideLocked &&
+        (state.currentSide != null || state.sideIsNone)) {
       await lockIn(tierOverride: tierOverride, chefOverride: chefOverride);
     }
   }
 
-  /// Generates or rerolls the side dish specifically.
+  /// Generates or rerolls the side dish specifically (manual side choice).
   void rerollSide() {
     final side = pickNextSide();
     if (side != null) {
-      setSide(side);
+      setSide(side, isManual: true);
     }
   }
 
@@ -474,7 +568,7 @@ class VotingNotifier extends StateNotifier<VotingState> {
     PlanTier? tierOverride,
     String? chefOverride,
   }) async {
-    if (state.currentSide == null) return;
+    if (state.currentSide == null && !state.sideIsNone) return;
     final nextLocked = !state.isSideLocked;
     state = state.copyWith(isSideLocked: nextLocked);
     if (nextLocked && state.isMainLocked && state.currentMain != null) {
@@ -490,11 +584,22 @@ class VotingNotifier extends StateNotifier<VotingState> {
     if (!state.isMainLocked) {
       nextMain = pickNextMain() ?? state.currentMain;
     }
+
     if (!state.isSideLocked) {
+      if (nextMain != null && nextMain.isSaucy && !state.sideManuallyChosen) {
+        setBoth(main: nextMain, side: null, sideIsNone: true);
+        return;
+      }
       nextSide = pickNextSide() ?? state.currentSide;
+      setBoth(main: nextMain, side: nextSide, sideIsNone: false);
+      return;
     }
 
-    setBoth(main: nextMain, side: nextSide);
+    setBoth(
+      main: nextMain,
+      side: nextSide,
+      sideIsNone: state.sideIsNone,
+    );
   }
 
   /// Alias for initial generate button.
@@ -511,7 +616,8 @@ class VotingNotifier extends StateNotifier<VotingState> {
   Future<void> lockIn({PlanTier? tierOverride, String? chefOverride}) async {
     final mainDish = state.currentMain;
     final sideDish = state.currentSide;
-    if (mainDish == null || sideDish == null) return;
+    final isSideNone = state.sideIsNone;
+    if (mainDish == null || (sideDish == null && !isSideNone)) return;
 
     final targetTier = tierOverride ?? _tier;
     final chefName = chefOverride ?? _chefName;
@@ -527,7 +633,7 @@ class VotingNotifier extends StateNotifier<VotingState> {
         date: _firestoreService.todayString,
         tier: targetTier,
         mainDish: mainDish.name,
-        sideDish: sideDish.name,
+        sideDish: isSideNone ? '' : (sideDish?.name ?? ''),
         chefName: chefName,
         lockedAt: DateTime.now(),
       );
@@ -538,7 +644,9 @@ class VotingNotifier extends StateNotifier<VotingState> {
         step: VotingStep.submitted,
         tier: targetTier,
         currentMain: mainDish,
-        currentSide: sideDish,
+        currentSide: isSideNone ? null : sideDish,
+        clearSide: isSideNone,
+        sideIsNone: isSideNone,
         isMainLocked: true,
         isSideLocked: true,
         savedPlan: plan,
@@ -562,7 +670,7 @@ class VotingNotifier extends StateNotifier<VotingState> {
         step: VotingStep.selectDish,
         isMainLocked: false,
         isSideLocked: false,
-        savedPlan: null,
+        clearSavedPlan: true,
       );
     } catch (e) {
       state = state.copyWith(

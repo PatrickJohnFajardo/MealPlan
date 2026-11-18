@@ -53,11 +53,13 @@ class _MainShellState extends ConsumerState<MainShell> {
 
         for (final item in list) {
           if (_seenNotificationIds.add(item.id) && notificationsEnabled) {
+            final dishSummary = item.hasSide
+                ? '${item.mainDish} + ${item.sideDish}'
+                : item.mainDish;
             PushNotificationService.instance.showNotification(
               id: item.id.hashCode,
               title: item.title,
-              body:
-                  'Planned by ${item.chefName}: ${item.mainDish} + ${item.sideDish}',
+              body: 'Planned by ${item.chefName}: $dishSummary',
             );
           }
         }

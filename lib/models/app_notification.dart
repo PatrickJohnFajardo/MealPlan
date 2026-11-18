@@ -21,6 +21,9 @@ class AppNotification {
     this.isRead = false,
   });
 
+  bool get hasSide => sideDish.trim().isNotEmpty;
+  String get sideDishDisplay => hasSide ? sideDish : 'None';
+
   AppNotification copyWith({bool? isRead}) {
     return AppNotification(
       id: id,

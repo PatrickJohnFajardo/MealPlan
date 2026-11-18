@@ -113,14 +113,15 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     final sideCandidates = eligible.where((d) => d.isSide).toList();
 
     final nextMain = notifier.pickNextMain();
-    final nextSide = notifier.pickNextSide();
+    final shouldSkipSide = nextMain != null && nextMain.isSaucy;
+    final nextSide = shouldSkipSide ? null : notifier.pickNextSide();
     if (nextMain == null && nextSide == null) return;
 
     setState(() {
       _isSpinning = true;
     });
 
-    // Spin both cards in parallel
+    // Spin cards in parallel (skip side spin when main is saucy -> None)
     await Future.wait([
       if (nextMain != null)
         _mainCardKey.currentState?.spinTo(
@@ -137,8 +138,12 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     ]);
 
     if (mounted) {
-      if (nextMain != null) notifier.setMain(nextMain);
-      if (nextSide != null) notifier.setSide(nextSide);
+      if (nextMain != null) {
+        notifier.setMain(nextMain, autoRolledSide: nextSide);
+      }
+      if (nextSide != null) {
+        notifier.setSide(nextSide, isManual: false);
+      }
       setState(() {
         _isSpinning = false;
       });
@@ -236,23 +241,43 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
 
     final notifier = ref.read(votingProvider.notifier);
     final mainCandidates = eligible.where((d) => d.isMain).toList();
+    final sideCandidates = eligible.where((d) => d.isSide).toList();
     final nextMain = notifier.pickNextMain(
       currentDishName: votingState.currentMain?.name,
     );
     if (nextMain == null) return;
 
+    // If the side is currently in the auto-None state and the newly rolled
+    // main is NOT saucy, automatically roll and spin a real side dish too.
+    Dish? autoSide;
+    if (!votingState.isSideLocked &&
+        votingState.sideIsNone &&
+        !nextMain.isSaucy) {
+      autoSide = notifier.pickNextSide();
+    }
+
     setState(() {
       _isSpinning = true;
     });
 
-    await (_mainCardKey.currentState?.spinTo(
-      targetDish: nextMain,
-      candidates: mainCandidates,
-      duration: const Duration(milliseconds: 1400),
-    ) ?? Future.value());
+    await Future.wait([
+      _mainCardKey.currentState?.spinTo(
+            targetDish: nextMain,
+            candidates: mainCandidates,
+            duration: const Duration(milliseconds: 1400),
+          ) ??
+          Future.value(),
+      if (autoSide != null)
+        _sideCardKey.currentState?.spinTo(
+              targetDish: autoSide,
+              candidates: sideCandidates,
+              duration: const Duration(milliseconds: 1400),
+            ) ??
+            Future.value(),
+    ]);
 
     if (mounted) {
-      notifier.setMain(nextMain);
+      notifier.setMain(nextMain, autoRolledSide: autoSide);
       setState(() {
         _isSpinning = false;
       });
@@ -335,7 +360,9 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                       title: 'SIDE DISH',
                       icon: Icons.rice_bowl_rounded,
                       cardKey: _sideCardKey,
-                      dish: votingState.currentSide,
+                      dish: votingState.sideIsNone
+                          ? VotingState.noneSideDish
+                          : votingState.currentSide,
                       isLocked: votingState.isSideLocked,
                       onReroll: () => _handleRerollSide(eligible),
                       onToggleLock: () => ref
@@ -544,7 +571,10 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                 _summaryRow('Main', votingState.currentMain?.name ?? '-',
                     Icons.dinner_dining_rounded),
                 const SizedBox(height: 10),
-                _summaryRow('Side', votingState.currentSide?.name ?? '-',
+                _summaryRow(
+                    'Side',
+                    votingState.savedPlan?.sideDishDisplay ??
+                        votingState.sideDisplayName,
                     Icons.rice_bowl_rounded),
               ],
             ),

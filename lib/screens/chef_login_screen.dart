@@ -116,6 +116,17 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
         }
 
         if (chef != null && mounted) {
+          final inactiveError = chef.validateLoginEligibility();
+          if (inactiveError != null) {
+            await sessionService.clearSession();
+            setState(() {
+              _selectedChef = null;
+              _isPinStep = false;
+              _isCheckingSession = false;
+              _errorMessage = inactiveError;
+            });
+            return;
+          }
           setState(() {
             _selectedChef = chef;
             _phoneController.text = chef!.phone;
@@ -182,6 +193,15 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
         return;
       }
 
+      final inactiveError = chef.validateLoginEligibility();
+      if (inactiveError != null) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = inactiveError;
+        });
+        return;
+      }
+
       // If a password is set in Firestore, verify it matches
       if (chef.password.isNotEmpty && chef.password != password) {
         setState(() {
@@ -228,6 +248,20 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
 
   void _verifyPin() async {
     if (_selectedChef == null) return;
+    final inactiveError = _selectedChef!.validateLoginEligibility();
+    if (inactiveError != null) {
+      await ref.read(sessionServiceProvider).clearSession();
+      if (mounted) {
+        setState(() {
+          _isPinStep = false;
+          _selectedChef = null;
+          _enteredPin = '';
+          _pinError = null;
+          _errorMessage = inactiveError;
+        });
+      }
+      return;
+    }
     if (_enteredPin == _selectedChef!.pin) {
       ref.read(activeChefProvider.notifier).state = _selectedChef;
       await Future.delayed(const Duration(milliseconds: 200));

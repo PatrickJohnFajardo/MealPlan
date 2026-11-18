@@ -25,7 +25,7 @@ class FirestoreService {
   // ---------------------------------------------------------------------------
 
   /// Seeds default chef accounts (VIP Scale and Jen) to Firestore if not already present,
-  /// and migrates legacy "CHEF 1" / "CHEF 2" names.
+  /// and migrates legacy "CHEF 1" / "CHEF 2" names without overwriting isActive/PIN changes.
   Future<void> seedChefsIfNeeded() async {
     try {
       for (final chef in ChefAccount.defaultChefs) {
@@ -34,25 +34,74 @@ class FirestoreService {
         if (!snapshot.exists) {
           await docRef.set(chef.toFirestore());
         } else {
-          final existingName = (snapshot.data()?['name'] as String? ?? '').toUpperCase();
+          final data = snapshot.data() ?? {};
+          final existingName = (data['name'] as String? ?? '').toUpperCase();
+          final updates = <String, dynamic>{};
           if (existingName == 'CHEF 1' || existingName == 'CHEF 2') {
-            await docRef.update({'name': chef.name});
+            updates['name'] = chef.name;
+          }
+          if (chef.id == 'chef_1' && data['isAdmin'] == null) {
+            updates['isAdmin'] = true;
+          }
+          if (updates.isNotEmpty) {
+            await docRef.update(updates);
           }
         }
       }
     } catch (_) {}
   }
 
+  /// Realtime stream of all chef accounts in Firestore.
+  Stream<List<ChefAccount>> streamChefs() {
+    return _db.collection('chefs').snapshots().map((snapshot) {
+      final byId = <String, ChefAccount>{};
+      for (final doc in snapshot.docs) {
+        final chef = ChefAccount.fromFirestore(doc.data(), doc.id);
+        byId[chef.id] = chef;
+      }
+      // Include default chefs only if their document hasn't been seeded yet
+      for (final def in ChefAccount.defaultChefs) {
+        byId.putIfAbsent(def.id, () => def);
+      }
+      final list = byId.values.toList();
+      list.sort((a, b) {
+        if (a.id == 'chef_1') return -1;
+        if (b.id == 'chef_1') return 1;
+        if (a.isAdmin != b.isAdmin) return a.isAdmin ? -1 : 1;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+      return list;
+    });
+  }
+
+  /// Fetches all chef accounts from Firestore (with unseeded default fallback).
+  Future<List<ChefAccount>> getAllChefs() async {
+    final byId = <String, ChefAccount>{};
+    try {
+      final snapshot = await _db.collection('chefs').get();
+      for (final doc in snapshot.docs) {
+        final chef = ChefAccount.fromFirestore(doc.data(), doc.id);
+        byId[chef.id] = chef;
+      }
+    } catch (_) {}
+    for (final def in ChefAccount.defaultChefs) {
+      byId.putIfAbsent(def.id, () => def);
+    }
+    final list = byId.values.toList();
+    list.sort((a, b) {
+      if (a.id == 'chef_1') return -1;
+      if (b.id == 'chef_1') return 1;
+      if (a.isAdmin != b.isAdmin) return a.isAdmin ? -1 : 1;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return list;
+  }
+
   /// Finds a chef account by their mobile number.
   /// Normalizes input (e.g., handles +63, leading 0, or plain 10-digit).
   Future<ChefAccount?> getChefByPhone(String rawPhone) async {
-    String normalized = rawPhone.replaceAll(RegExp(r'\D'), '');
-    if (normalized.startsWith('63')) {
-      normalized = normalized.substring(2);
-    }
-    while (normalized.startsWith('0')) {
-      normalized = normalized.substring(1);
-    }
+    final normalized = ChefAccount.normalizePhone(rawPhone);
+    if (normalized.isEmpty) return null;
 
     try {
       // 1. Query Firestore chefs collection
@@ -70,13 +119,28 @@ class FirestoreService {
         final doc = querySnapshot.docs.first;
         return ChefAccount.fromFirestore(doc.data(), doc.id);
       }
+
+      // Check if a default chef matches this phone; if their doc exists in
+      // Firestore, always use the Firestore doc so deactivated status is respected.
+      for (final def in ChefAccount.defaultChefs) {
+        if (ChefAccount.normalizePhone(def.phone) == normalized) {
+          final doc = await _db.collection('chefs').doc(def.id).get();
+          if (doc.exists && doc.data() != null) {
+            final fromDb = ChefAccount.fromFirestore(doc.data()!, doc.id);
+            if (ChefAccount.normalizePhone(fromDb.phone) == normalized) {
+              return fromDb;
+            }
+            return null;
+          }
+          return def;
+        }
+      }
+      return null;
     } catch (_) {}
 
-    // 2. Fallback to default in-memory chefs (ensures instant offline/demo resilience)
+    // 2. Offline fallback to default in-memory chefs when Firestore is unreachable
     for (final chef in ChefAccount.defaultChefs) {
-      if (chef.phone == normalized ||
-          '+63${chef.phone}' == rawPhone ||
-          chef.phone == rawPhone) {
+      if (ChefAccount.normalizePhone(chef.phone) == normalized) {
         return chef;
       }
     }
@@ -317,10 +381,14 @@ class FirestoreService {
       final names = <String>[];
       for (final doc in snapshot.docs) {
         final data = doc.data();
-        if (data['mainDish'] != null) names.add(data['mainDish'] as String);
-        if (data['sideDish'] != null) names.add(data['sideDish'] as String);
-        if (data['mainFamily'] != null) names.add(data['mainFamily'] as String);
-        if (data['sideFamily'] != null) names.add(data['sideFamily'] as String);
+        final mainDish = (data['mainDish'] as String?)?.trim() ?? '';
+        final sideDish = (data['sideDish'] as String?)?.trim() ?? '';
+        final mainFamily = (data['mainFamily'] as String?)?.trim() ?? '';
+        final sideFamily = (data['sideFamily'] as String?)?.trim() ?? '';
+        if (mainDish.isNotEmpty) names.add(mainDish);
+        if (sideDish.isNotEmpty) names.add(sideDish);
+        if (mainFamily.isNotEmpty) names.add(mainFamily);
+        if (sideFamily.isNotEmpty) names.add(sideFamily);
       }
       return names;
     } catch (_) {
@@ -343,19 +411,25 @@ class FirestoreService {
       final result = <String, String>{};
       for (final doc in snapshot.docs) {
         final data = doc.data();
-        final mainDish = data['mainDish'] as String?;
-        final mainFamily = (data['mainFamily'] as String?) ?? mainDish;
-        if (mainDish != null && mainFamily != null) {
-          final key = mainFamily.toLowerCase().trim();
+        final mainDish = (data['mainDish'] as String?)?.trim();
+        final mainFamily = ((data['mainFamily'] as String?) ?? mainDish)?.trim();
+        if (mainDish != null &&
+            mainDish.isNotEmpty &&
+            mainFamily != null &&
+            mainFamily.isNotEmpty) {
+          final key = mainFamily.toLowerCase();
           if (!result.containsKey(key)) {
             result[key] = mainDish;
           }
         }
 
-        final sideDish = data['sideDish'] as String?;
-        final sideFamily = (data['sideFamily'] as String?) ?? sideDish;
-        if (sideDish != null && sideFamily != null) {
-          final key = sideFamily.toLowerCase().trim();
+        final sideDish = (data['sideDish'] as String?)?.trim();
+        final sideFamily = ((data['sideFamily'] as String?) ?? sideDish)?.trim();
+        if (sideDish != null &&
+            sideDish.isNotEmpty &&
+            sideFamily != null &&
+            sideFamily.isNotEmpty) {
+          final key = sideFamily.toLowerCase();
           if (!result.containsKey(key)) {
             result[key] = sideDish;
           }
@@ -496,6 +570,7 @@ class FirestoreService {
         final existingTiers = existingTiersRaw.map((e) => e.toString()).toSet();
         existingTiers.add(targetTier.name);
 
+        // Preserve existing isSaucy (and isActive) when re-importing from Google Sheets
         batch.update(existingDoc.reference, {
           'tiers': existingTiers.toList(),
           'category': dish.category,

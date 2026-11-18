@@ -19,6 +19,12 @@ class MealPlan {
     required this.lockedAt,
   });
 
+  /// True when a real side dish is present (not empty/None).
+  bool get hasSide => sideDish.trim().isNotEmpty;
+
+  /// Display text for the side dish ("None" when empty).
+  String get sideDishDisplay => hasSide ? sideDish : 'None';
+
   Map<String, dynamic> toFirestore() {
     return {
       'date': date,

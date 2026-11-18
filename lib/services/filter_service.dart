@@ -23,6 +23,7 @@ class FilterService {
   ) {
     final excludedNamesOrFamilies = recentWinnerNames
         .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
         .toSet();
 
     // Identify all families associated with the recent winners
@@ -31,8 +32,11 @@ class FilterService {
       final nameLower = dish.name.trim().toLowerCase();
       final familyLower = dish.family.trim().toLowerCase();
       if (excludedNamesOrFamilies.contains(nameLower) ||
-          excludedNamesOrFamilies.contains(familyLower)) {
-        excludedFamilies.add(familyLower);
+          (familyLower.isNotEmpty &&
+              excludedNamesOrFamilies.contains(familyLower))) {
+        if (familyLower.isNotEmpty) {
+          excludedFamilies.add(familyLower);
+        }
       }
     }
 
@@ -40,7 +44,7 @@ class FilterService {
       final nameLower = dish.name.trim().toLowerCase();
       final familyLower = dish.family.trim().toLowerCase();
       return !excludedNamesOrFamilies.contains(nameLower) &&
-          !excludedFamilies.contains(familyLower);
+          !(familyLower.isNotEmpty && excludedFamilies.contains(familyLower));
     }).toList();
   }
 

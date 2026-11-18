@@ -321,7 +321,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               children: [
                 _dishRow('Main', plan.mainDish, accent),
                 const SizedBox(height: 8),
-                _dishRow('Side', plan.sideDish, accent),
+                _dishRow('Side', plan.sideDishDisplay, accent),
               ],
             ),
           ),
@@ -381,7 +381,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           ),
         ),
         content: Text(
-          'Deleting "${_titleCase(plan.mainDish)}" & "${_titleCase(plan.sideDish)}" (${_formatDate(plan.date)}) will release these dishes back into the reroll pool.',
+          'Deleting "${_titleCase(plan.mainDish)}" & "${_titleCase(plan.sideDishDisplay)}" (${_formatDate(plan.date)}) will release these dishes back into the reroll pool.',
           style: const TextStyle(
             color: AppColors.textSecondary,
             fontSize: 14,
@@ -434,7 +434,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Deleted ${_titleCase(plan.mainDish)} & ${_titleCase(plan.sideDish)} — now available to reroll.',
+            'Deleted ${_titleCase(plan.mainDish)} & ${_titleCase(plan.sideDishDisplay)} — now available to reroll.',
           ),
         ),
       );

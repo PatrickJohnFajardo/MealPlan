@@ -187,5 +187,166 @@ void main() {
       expect(notifier.state.isSideLocked, isFalse);
       expect(firestoreService.savedPlan, isNull);
     });
+
+    test('saucy main -> side None; non-saucy main -> side rolled; manual side reroll from None; None side lock-in', () async {
+      final filterService = FilterService();
+      final firestoreService = FakeFirestoreService();
+      final notifier = VotingNotifier(
+        filterService: filterService,
+        firestoreService: firestoreService,
+      );
+
+      const saucyMain = Dish(
+        name: 'Sarciadong Manok',
+        family: 'Sarciado',
+        category: 'Main',
+        isSaucy: true,
+      );
+      const dryMain = Dish(
+        name: 'Crispy Fried Chicken',
+        family: 'Chicken',
+        category: 'Main',
+        isSaucy: false,
+      );
+      const side1 = Dish(
+        name: 'Pancit Canton',
+        family: 'Pancit',
+        category: 'Side',
+      );
+
+      // 1. Saucy main -> side shows None (no side rolled)
+      notifier.initializeForTier(
+        tier: PlanTier.standard,
+        eligibleDishes: [saucyMain, side1],
+        chefName: ChefAccount.chef1.name,
+      );
+      notifier.generate();
+      expect(notifier.state.currentMain?.name, 'Sarciadong Manok');
+      expect(notifier.state.sideIsNone, isTrue);
+      expect(notifier.state.currentSide, isNull);
+      expect(notifier.state.sideDisplayName, 'None');
+
+      // 2. Non-saucy main while side is in auto-None state -> rolls a real side
+      notifier.setMain(dryMain);
+      expect(notifier.state.currentMain?.name, 'Crispy Fried Chicken');
+      expect(notifier.state.sideIsNone, isFalse);
+      expect(notifier.state.currentSide?.name, 'Pancit Canton');
+
+      // 3. Rerolling back to a saucy main when side was NOT manually chosen resets side to None
+      notifier.setMain(saucyMain);
+      expect(notifier.state.currentMain?.name, 'Sarciadong Manok');
+      expect(notifier.state.sideIsNone, isTrue);
+      expect(notifier.state.currentSide, isNull);
+
+      // 4. Locking Main + locking None side triggers auto lock-in with empty string sideDish
+      await notifier.toggleLockMain();
+      expect(notifier.state.isMainLocked, isTrue);
+      await notifier.toggleLockSide();
+      expect(notifier.state.step, VotingStep.submitted);
+      expect(firestoreService.savedPlan?.mainDish, 'Sarciadong Manok');
+      expect(firestoreService.savedPlan?.sideDish, '');
+      expect(firestoreService.savedPlan?.sideDishDisplay, 'None');
+
+      // 5. Unlock and manually reroll side from None -> picks a real side and preserves it across saucy main rerolls
+      await notifier.unlockMealPlan();
+      expect(notifier.state.sideIsNone, isTrue);
+      notifier.rerollSide();
+      expect(notifier.state.sideIsNone, isFalse);
+      expect(notifier.state.currentSide?.name, 'Pancit Canton');
+      expect(notifier.state.sideManuallyChosen, isTrue);
+
+      // Rerolling main to a saucy dish does not wipe the manually chosen side
+      notifier.setMain(saucyMain);
+      expect(notifier.state.sideIsNone, isFalse);
+      expect(notifier.state.currentSide?.name, 'Pancit Canton');
+    });
+
+    test('empty side does not exclude dishes with empty family in FilterService', () {
+      final filterService = FilterService();
+      final dishes = [
+        const Dish(name: 'Sarciadong Manok', family: 'Sarciado', category: 'Main', isSaucy: true),
+        const Dish(name: 'Lumpia Shanghai', family: '', category: 'Side'),
+        const Dish(name: 'Pancit Canton', family: 'Pancit', category: 'Side'),
+      ];
+
+      // Even if an empty string somehow appears in recentWinnerNames, it must not exclude dishes with empty family
+      final eligible = filterService.filterEligible(dishes, ['Sarciadong Manok', '', '   ']);
+      expect(eligible.map((d) => d.name), containsAll(['Lumpia Shanghai', 'Pancit Canton']));
+      expect(eligible.any((d) => d.name == 'Sarciadong Manok'), isFalse);
+    });
+  });
+
+  group('ChefAccount Admin & Phone Normalization / Inactive Rejection Tests', () {
+    test('normalizePhone strips +63, leading 0, and non-digits consistently', () {
+      expect(ChefAccount.normalizePhone('+639150411673'), '9150411673');
+      expect(ChefAccount.normalizePhone('09150411673'), '9150411673');
+      expect(ChefAccount.normalizePhone('915 041 1673'), '9150411673');
+      expect(ChefAccount.normalizePhone('6309150411673'), '9150411673');
+    });
+
+    test('isDuplicatePhone detects duplicates across normalized formats and respects excludeChefId', () {
+      final existing = [
+        ChefAccount.chef1, // phone: 9150411673
+        ChefAccount.chef2, // phone: 9072285409
+      ];
+
+      expect(ChefAccount.isDuplicatePhone('9150411673', existing), isTrue);
+      expect(ChefAccount.isDuplicatePhone('+639150411673', existing), isTrue);
+      expect(ChefAccount.isDuplicatePhone('09072285409', existing), isTrue);
+      expect(ChefAccount.isDuplicatePhone('9998887777', existing), isFalse);
+
+      // Editing chef_1 with their own phone is not treated as a duplicate
+      expect(
+        ChefAccount.isDuplicatePhone(
+          '09150411673',
+          existing,
+          excludeChefId: 'chef_1',
+        ),
+        isFalse,
+      );
+    });
+
+    test('inactive chefs are rejected by validateLoginEligibility and defaults are backward-compatible', () {
+      expect(ChefAccount.chef1.isAdmin, isTrue);
+      expect(ChefAccount.chef1.isActive, isTrue);
+      expect(ChefAccount.chef1.validateLoginEligibility(), isNull);
+
+      final deactivated = ChefAccount.chef2.copyWith(isActive: false);
+      expect(deactivated.isActive, isFalse);
+      expect(deactivated.validateLoginEligibility(), isNotNull);
+      expect(
+        deactivated.validateLoginEligibility(),
+        contains('deactivated'),
+      );
+
+      // Missing fields in existing Firestore documents default safely
+      final legacyChef1 = ChefAccount.fromFirestore({
+        'id': 'chef_1',
+        'name': 'VIP Scale',
+        'phone': '9150411673',
+        'pin': '1111',
+      }, 'chef_1');
+      expect(legacyChef1.isAdmin, isTrue);
+      expect(legacyChef1.isActive, isTrue);
+
+      final legacyOther = ChefAccount.fromFirestore({
+        'id': 'chef_99',
+        'name': 'New Chef',
+        'phone': '9123456789',
+        'pin': '4321',
+      }, 'chef_99');
+      expect(legacyOther.isAdmin, isFalse);
+      expect(legacyOther.isActive, isTrue);
+
+      final inactiveFromFirestore = ChefAccount.fromFirestore({
+        'id': 'chef_2',
+        'name': 'Jen',
+        'phone': '9072285409',
+        'pin': '2222',
+        'isActive': false,
+      }, 'chef_2');
+      expect(inactiveFromFirestore.isActive, isFalse);
+      expect(inactiveFromFirestore.validateLoginEligibility(), isNotNull);
+    });
   });
 }
