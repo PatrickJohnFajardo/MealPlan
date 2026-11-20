@@ -194,6 +194,10 @@ class VotingState {
   final String? errorMessage;
   final MealPlan? savedPlan;
 
+  /// True when the shown locked plan was locked in from another device
+  /// (detected live, or found already saved when this phone tried to lock in).
+  final bool lockedByOther;
+
   const VotingState({
     this.step = VotingStep.loading,
     this.tier,
@@ -205,6 +209,7 @@ class VotingState {
     this.isSideLocked = false,
     this.errorMessage,
     this.savedPlan,
+    this.lockedByOther = false,
   });
 
   Dish? get currentDish => currentMain;
@@ -228,8 +233,10 @@ class VotingState {
     String? errorMessage,
     MealPlan? savedPlan,
     bool clearSavedPlan = false,
+    bool? lockedByOther,
   }) {
     return VotingState(
+      lockedByOther: lockedByOther ?? this.lockedByOther,
       step: step ?? this.step,
       tier: tier ?? this.tier,
       currentMain: currentMain ?? this.currentMain,
@@ -337,35 +344,7 @@ class VotingNotifier extends StateNotifier<VotingState> {
     _loadSeenDishesForToday(tier);
 
     if (existingPlan != null) {
-      final hasSide = existingPlan.hasSide;
-      if (existingPlan.mainDish.trim().isNotEmpty) {
-        _seenMains.add(existingPlan.mainDish.trim().toLowerCase());
-      }
-      if (hasSide) {
-        _seenSides.add(existingPlan.sideDish.trim().toLowerCase());
-      }
-      _saveSeenDishesForToday(tier);
-
-      state = VotingState(
-        step: VotingStep.submitted,
-        tier: tier,
-        currentMain: Dish(
-          name: existingPlan.mainDish,
-          family: '',
-          category: 'Main',
-        ),
-        currentSide: hasSide
-            ? Dish(
-                name: existingPlan.sideDish,
-                family: '',
-                category: 'Side',
-              )
-            : null,
-        sideIsNone: !hasSide,
-        isMainLocked: true,
-        isSideLocked: true,
-        savedPlan: existingPlan,
-      );
+      state = _lockedStateFor(existingPlan);
     } else {
       state = VotingState(
         step: VotingStep.selectDish,
@@ -378,6 +357,52 @@ class VotingNotifier extends StateNotifier<VotingState> {
         isSideLocked: false,
       );
     }
+  }
+
+  /// Builds the "locked in" planner state for an already-saved [plan] and
+  /// marks its dishes as seen today. Shared by initial load, live sync from
+  /// another device, and the pre-save overwrite check in [lockIn].
+  VotingState _lockedStateFor(MealPlan plan, {bool lockedByOther = false}) {
+    final hasSide = plan.hasSide;
+    if (plan.mainDish.trim().isNotEmpty) {
+      _seenMains.add(plan.mainDish.trim().toLowerCase());
+    }
+    if (hasSide) {
+      _seenSides.add(plan.sideDish.trim().toLowerCase());
+    }
+    _saveSeenDishesForToday(plan.tier);
+
+    return VotingState(
+      step: VotingStep.submitted,
+      tier: plan.tier,
+      currentMain: Dish(
+        name: plan.mainDish,
+        family: '',
+        category: 'Main',
+      ),
+      currentSide: hasSide
+          ? Dish(
+              name: plan.sideDish,
+              family: '',
+              category: 'Side',
+            )
+          : null,
+      sideIsNone: !hasSide,
+      isMainLocked: true,
+      isSideLocked: true,
+      savedPlan: plan,
+      lockedByOther: lockedByOther,
+    );
+  }
+
+  /// Live sync: called when another device locks in today's plan for the tier
+  /// this planner is showing. Only switches over while the chef is still
+  /// choosing dishes; an in-flight local [lockIn] handles its own check.
+  void applyRemoteLockedPlan(MealPlan plan) {
+    if (plan.tier != _tier) return;
+    if (plan.date != _todayDateString) return;
+    if (state.step != VotingStep.selectDish) return;
+    state = _lockedStateFor(plan, lockedByOther: true);
   }
 
   /// Legacy initialize
@@ -470,6 +495,8 @@ class VotingNotifier extends StateNotifier<VotingState> {
   /// - If the chef manually rerolled the side (`sideManuallyChosen: true`), rerolling
   ///   the main preserves the chef's chosen side dish.
   void setMain(Dish dish, {Dish? autoRolledSide}) {
+    // Ignore late spin results once the plan is locked (e.g. by another device).
+    if (state.step != VotingStep.selectDish) return;
     _seenMains.add(dish.name.trim().toLowerCase());
 
     if (!state.isSideLocked) {
@@ -507,6 +534,7 @@ class VotingNotifier extends StateNotifier<VotingState> {
   /// When [isManual] is true (default), marks the side as manually chosen so
   /// subsequent main rerolls will not reset it to None.
   void setSide(Dish dish, {bool isManual = true}) {
+    if (state.step != VotingStep.selectDish) return;
     _seenSides.add(dish.name.trim().toLowerCase());
     _saveSeenDishesForToday(_tier);
     state = state.copyWith(
@@ -519,6 +547,7 @@ class VotingNotifier extends StateNotifier<VotingState> {
 
   /// Updates state with both dishes.
   void setBoth({Dish? main, Dish? side, bool sideIsNone = false}) {
+    if (state.step != VotingStep.selectDish) return;
     if (main != null) _seenMains.add(main.name.trim().toLowerCase());
     if (side != null && !sideIsNone) {
       _seenSides.add(side.name.trim().toLowerCase());
@@ -628,6 +657,20 @@ class VotingNotifier extends StateNotifier<VotingState> {
       isSideLocked: true,
     );
 
+    // Don't overwrite a plan another device already locked in for this
+    // tier/date: show theirs instead. (Best-effort pre-check, not a
+    // transaction; a near-simultaneous lock-in can still win the race.)
+    try {
+      final existing = await _firestoreService.getMealPlan(
+        date: _firestoreService.todayString,
+        tier: targetTier,
+      );
+      if (existing != null) {
+        state = _lockedStateFor(existing, lockedByOther: true);
+        return;
+      }
+    } catch (_) {}
+
     try {
       final plan = MealPlan(
         date: _firestoreService.todayString,
@@ -671,6 +714,7 @@ class VotingNotifier extends StateNotifier<VotingState> {
         isMainLocked: false,
         isSideLocked: false,
         clearSavedPlan: true,
+        lockedByOther: false,
       );
     } catch (e) {
       state = state.copyWith(

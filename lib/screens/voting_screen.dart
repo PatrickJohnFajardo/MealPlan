@@ -39,6 +39,18 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     final eligibleAsync = ref.watch(eligibleDishesForTierProvider(activeTier));
     final firestore = ref.watch(firestoreServiceProvider);
 
+    // Live sync: if another phone locks in this tier while this planner is
+    // open, switch to its locked plan instead of letting this phone overwrite it.
+    ref.listen<AsyncValue<Map<PlanTier, MealPlan?>>>(
+      todayAllMealPlansProvider,
+      (prev, next) {
+        final plan = next.valueOrNull?[activeTier];
+        if (plan != null) {
+          ref.read(votingProvider.notifier).applyRemoteLockedPlan(plan);
+        }
+      },
+    );
+
     return Scaffold(
       body: AppBackground(
         child: SafeArea(
@@ -558,12 +570,21 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                 const SizedBox(height: 6),
 
                 Text(
-                  '${tier.prettyName} tier · by ${_titleCase(chefName)}',
+                  '${tier.prettyName} tier · by ${_titleCase(votingState.savedPlan?.chefName.isNotEmpty == true ? votingState.savedPlan!.chefName : chefName)}',
                   style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 13.5,
                   ),
                 ),
+
+                if (votingState.lockedByOther) ...[
+                  const SizedBox(height: 12),
+                  const AppBadge(
+                    label: 'Locked in from another device',
+                    color: AppColors.warning,
+                    icon: Icons.devices_rounded,
+                  ),
+                ],
 
                 const SizedBox(height: 24),
 

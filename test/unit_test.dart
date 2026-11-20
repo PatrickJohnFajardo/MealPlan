@@ -22,6 +22,7 @@ class FakeFirestoreService extends Fake implements FirestoreService {
   Future<void> deleteMealPlan({
     required String date,
     required PlanTier tier,
+    String? docId,
   }) async {
     savedPlan = null;
   }
@@ -273,6 +274,86 @@ void main() {
       final eligible = filterService.filterEligible(dishes, ['Sarciadong Manok', '', '   ']);
       expect(eligible.map((d) => d.name), containsAll(['Lumpia Shanghai', 'Pancit Canton']));
       expect(eligible.any((d) => d.name == 'Sarciadong Manok'), isFalse);
+    });
+  });
+
+  group('Cross-device lock-in sync Tests', () {
+    const dishes = [
+      Dish(name: 'Adobo Baboy', family: 'Adobo', category: 'Main'),
+      Dish(name: 'Atchara', family: 'Atchara', category: 'Side'),
+    ];
+
+    MealPlan otherPhonePlan() => MealPlan(
+          date: '2026-09-08',
+          tier: PlanTier.standard,
+          mainDish: 'Sinigang Baboy',
+          sideDish: '',
+          chefName: 'Jen',
+          lockedAt: DateTime(2026, 9, 8, 10),
+        );
+
+    test('remote lock-in switches an open planner to the locked plan and ignores late spins', () {
+      final notifier = VotingNotifier(
+        filterService: FilterService(),
+        firestoreService: FakeFirestoreService(),
+      );
+      notifier.initializeForTier(
+        tier: PlanTier.standard,
+        eligibleDishes: dishes,
+        chefName: ChefAccount.chef1.name,
+      );
+      notifier.rerollMain();
+
+      notifier.applyRemoteLockedPlan(otherPhonePlan());
+
+      expect(notifier.state.step, VotingStep.submitted);
+      expect(notifier.state.lockedByOther, isTrue);
+      expect(notifier.state.savedPlan?.chefName, 'Jen');
+      expect(notifier.state.currentMain?.name, 'Sinigang Baboy');
+      expect(notifier.state.sideIsNone, isTrue);
+
+      // A spin that finishes after the remote lock must not change the shown plan
+      notifier.setMain(dishes.first);
+      expect(notifier.state.currentMain?.name, 'Sinigang Baboy');
+    });
+
+    test('remote plan for a different tier is ignored', () {
+      final notifier = VotingNotifier(
+        filterService: FilterService(),
+        firestoreService: FakeFirestoreService(),
+      );
+      notifier.initializeForTier(
+        tier: PlanTier.premium,
+        eligibleDishes: dishes,
+        chefName: ChefAccount.chef1.name,
+      );
+      notifier.applyRemoteLockedPlan(otherPhonePlan()); // standard tier
+      expect(notifier.state.step, VotingStep.selectDish);
+    });
+
+    test('lockIn does not overwrite a plan already locked by another device', () async {
+      final firestoreService = FakeFirestoreService();
+      final notifier = VotingNotifier(
+        filterService: FilterService(),
+        firestoreService: firestoreService,
+      );
+      notifier.initializeForTier(
+        tier: PlanTier.standard,
+        eligibleDishes: dishes,
+        chefName: ChefAccount.chef1.name,
+      );
+      notifier.rerollBoth();
+
+      // Another phone saved its plan after this planner was opened
+      firestoreService.savedPlan = otherPhonePlan();
+
+      await notifier.lockIn();
+
+      expect(firestoreService.savedPlan?.chefName, 'Jen');
+      expect(firestoreService.savedPlan?.mainDish, 'Sinigang Baboy');
+      expect(notifier.state.step, VotingStep.submitted);
+      expect(notifier.state.lockedByOther, isTrue);
+      expect(notifier.state.savedPlan?.chefName, 'Jen');
     });
   });
 
