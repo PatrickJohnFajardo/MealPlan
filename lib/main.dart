@@ -7,6 +7,7 @@ import 'firebase_options.dart';
 import 'providers/providers.dart';
 import 'screens/chef_login_screen.dart';
 import 'screens/main_shell.dart';
+import 'services/update_service.dart';
 import 'theme/app_theme.dart';
 
 void main() async {
@@ -52,11 +53,26 @@ class MealPlannerApp extends StatelessWidget {
   }
 }
 
-class ChefAppRoot extends ConsumerWidget {
+class ChefAppRoot extends ConsumerStatefulWidget {
   const ChefAppRoot({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChefAppRoot> createState() => _ChefAppRootState();
+}
+
+class _ChefAppRootState extends ConsumerState<ChefAppRoot> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        UpdateService.checkForUpdate(context);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // Also trigger authProvider to ensure Riverpod auth state is synced
     ref.watch(authProvider);
 

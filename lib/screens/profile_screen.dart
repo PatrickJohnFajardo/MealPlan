@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/chef_account.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
+import '../services/time_in_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/vote_button.dart';
 import 'chef_login_screen.dart';
@@ -107,6 +108,10 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
+                    if (chef != null) ...[
+                      _TimeInCard(chefId: chef.id, chefName: name),
+                      const SizedBox(height: 12),
+                    ],
                     AppCard(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 20, vertical: 14),
@@ -475,7 +480,10 @@ class _ManageChefsSheet extends ConsumerWidget {
                                   ],
                                 ),
                                 const SizedBox(height: 3),
-                                Row(
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 2,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     Text(
                                       phoneDisplay,
@@ -484,7 +492,6 @@ class _ManageChefsSheet extends ConsumerWidget {
                                         fontSize: 12.5,
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
                                     Text(
                                       item.isActive ? '• Active' : '• Inactive',
                                       style: TextStyle(
@@ -805,6 +812,145 @@ class _ManageChefsSheet extends ConsumerWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _TimeInCard extends StatefulWidget {
+  final String chefId;
+  final String chefName;
+
+  const _TimeInCard({required this.chefId, required this.chefName});
+
+  @override
+  State<_TimeInCard> createState() => _TimeInCardState();
+}
+
+class _TimeInCardState extends State<_TimeInCard> {
+  String? _todayTimeIn;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    TimeInService.todayTimeInNotifier.addListener(_onNotifierChanged);
+    _loadTodayTimeIn();
+  }
+
+  @override
+  void dispose() {
+    TimeInService.todayTimeInNotifier.removeListener(_onNotifierChanged);
+    super.dispose();
+  }
+
+  void _onNotifierChanged() {
+    if (mounted) {
+      setState(() => _todayTimeIn = TimeInService.todayTimeInNotifier.value);
+    }
+  }
+
+  Future<void> _loadTodayTimeIn() async {
+    final existing = await TimeInService.getTodayTimeIn(widget.chefId);
+    if (mounted) {
+      setState(() => _todayTimeIn = existing);
+    }
+  }
+
+  Future<void> _handleTimeIn() async {
+    if (_loading || _todayTimeIn != null) return;
+    setState(() => _loading = true);
+
+    final result = await TimeInService.submitTimeIn(
+      chefId: widget.chefId,
+      chefName: widget.chefName,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (result.success) {
+        _todayTimeIn = result.timeInFormatted;
+      }
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(result.message),
+        backgroundColor: result.success ? Colors.green : Colors.red,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final timedIn = _todayTimeIn != null;
+    return AppCard(
+      onTap: timedIn || _loading ? null : _handleTimeIn,
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: (timedIn ? Colors.green : Colors.red)
+                  .withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              timedIn ? Icons.check_circle_rounded : Icons.cancel_rounded,
+              color: timedIn ? Colors.green : Colors.red,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Daily Time In',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  timedIn
+                      ? 'Timed in today at $_todayTimeIn'
+                      : 'Tap to record your Time In to Google Sheets',
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_loading)
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          else if (!timedIn)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Text(
+                'Time In',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
