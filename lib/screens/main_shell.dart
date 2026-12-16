@@ -7,6 +7,7 @@ import '../services/push_notification_service.dart';
 import '../services/time_in_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_bottom_nav.dart';
+import 'calendar_screen.dart';
 import 'history_screen.dart';
 import 'menu_management_screen.dart';
 import 'profile_screen.dart';
@@ -88,11 +89,13 @@ class _MainShellState extends ConsumerState<MainShell> {
       1 => 1,
       3 => 2,
       4 => 3,
+      5 => 4,
       _ => 0,
     };
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: index == 0 ? Colors.white : AppColors.background,
+      extendBody: true,
       body: IndexedStack(
         index: stackIndex,
         children: const [
@@ -100,19 +103,22 @@ class _MainShellState extends ConsumerState<MainShell> {
           MenuManagementScreen(),
           HistoryScreen(),
           ProfileScreen(),
+          CalendarScreen(),
         ],
       ),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: index,
-        onTap: (i) {
-          if (i == 0 || i == 1 || i == 3 || i == 4) {
-            ref.read(navIndexProvider.notifier).state = i;
-          } else if (i == 2) {
-            ref.read(navIndexProvider.notifier).state = 1;
-            ref.read(addDishTriggerProvider.notifier).state++;
-          }
-        },
-      ),
+      bottomNavigationBar: index == 4
+          ? null
+          : AppBottomNav(
+              currentIndex: index,
+              onTap: (i) {
+                if (i == 0 || i == 1 || i == 3 || i == 4 || i == 5) {
+                  ref.read(navIndexProvider.notifier).state = i;
+                } else if (i == 2) {
+                  ref.read(navIndexProvider.notifier).state = 1;
+                  ref.read(addDishTriggerProvider.notifier).state++;
+                }
+              },
+            ),
     );
   }
 }

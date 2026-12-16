@@ -1,6 +1,4 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:model_viewer_plus/model_viewer_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../models/meal_plan.dart';
@@ -13,177 +11,289 @@ import 'main_shell.dart';
 import 'notification_screen.dart';
 import 'voting_screen.dart';
 
+/// Currently selected meal slot on the Home screen ('Lunch' or 'Dinner').
+final selectedMealSlotProvider = StateProvider<String>((ref) => 'Lunch');
+
 class TierSelectionScreen extends ConsumerWidget {
   const TierSelectionScreen({super.key});
+
+  static const _navy = Color(0xFF181A33);
+  static const _periwinkle = Color(0xFF7C8BFF);
+  static const _periwinkleMuted = Color(0xFF8E95B8);
+  static const _navyBorder = Color(0xFF3E4680);
+  static const _bodySubtext = Color(0xFF7A7F9A);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plansAsync = ref.watch(todayAllMealPlansProvider);
-    final todayFormatted = DateFormat('EEEE, MMM d').format(DateTime.now());
+    final mealSlot = ref.watch(selectedMealSlotProvider);
+    final todayFormatted = DateFormat('EEEE, MMM d, y').format(DateTime.now());
 
     return Scaffold(
-      body: AppBackground(
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20.0, vertical: 20.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Top nav bar: 3D burger on left, notification bell & user avatar on right
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // Deep navy curved header
+          _buildHeader(context, ref, todayFormatted, mealSlot),
+
+          // Scrollable white body
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: plansAsync.when(
+                  data: (planMap) {
+                    final hasAnyLocked = planMap.values.any((p) => p != null);
+                    return ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 112),
                       children: [
-                        // Static 3D burger (no rotation / gestures)
-                        SizedBox(
-                          width: 56,
-                          height: 56,
-                          child: IgnorePointer(
-                            child: ModelViewer(
-                              src: kIsWeb
-                                  ? 'models/foodie_model.glb'
-                                  : 'assets/images/438b5714-5600-4eef-b364-03f11e3a7fb8.glb',
-                              alt: 'Foodie 3D Burger',
-                              ar: false,
-                              autoRotate: false,
-                              cameraControls: false,
-                              disableZoom: true,
-                              backgroundColor: Colors.transparent,
-                            ),
+                        for (final tier in const [
+                          PlanTier.fastFood,
+                          PlanTier.standard,
+                          PlanTier.premium,
+                        ]) ...[
+                          _buildTierCard(
+                            context,
+                            ref,
+                            tier: tier,
+                            plan: planMap[tier],
                           ),
+                          const SizedBox(height: 12),
+                        ],
+                        const SizedBox(height: 8),
+                        _buildStatusCard(
+                          mealSlot: mealSlot,
+                          hasAnyLocked: hasAnyLocked,
                         ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildNotificationBell(context, ref),
-                            const SizedBox(width: 10),
-                            _buildUserCircleButton(ref),
-                          ],
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 28),
-
-                    // Header
-                    Row(
-                      children: [
-                        const Icon(Icons.calendar_today_rounded,
-                            size: 14, color: AppColors.primary),
-                        const SizedBox(width: 6),
-                        Text(
-                          todayFormatted,
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 13,
+                        const SizedBox(height: 18),
+                        const Text(
+                          'Choose Meal Slot',
+                          style: TextStyle(
+                            color: _navy,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildMealSlotCard(
+                                ref: ref,
+                                label: 'Lunch',
+                                icon: Icons.wb_sunny_outlined,
+                                selected: mealSlot == 'Lunch',
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: _buildMealSlotCard(
+                                ref: ref,
+                                label: 'Dinner',
+                                icon: Icons.bakery_dining_outlined,
+                                selected: mealSlot == 'Dinner',
+                              ),
+                            ),
+                          ],
+                        ),
                       ],
+                    );
+                  },
+                  loading: () => const Center(
+                    child: MealLoadingAnimation(
+                      message: 'CHECKING PLANS',
+                      width: 150,
+                      height: 95,
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'What Meal Dish for today?',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.8,
+                  ),
+                  error: (err, _) => Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: _navy.withValues(alpha: 0.2)),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: AppColors.danger.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(AppRadius.md),
+                              ),
+                              child: const Icon(Icons.error_outline_rounded,
+                                  color: AppColors.danger),
+                            ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              'Couldn\'t load plans',
+                              style: TextStyle(
+                                color: _navy,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '$err',
+                              style: const TextStyle(
+                                color: _bodySubtext,
+                                fontSize: 13,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: _navy,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.md),
+                                ),
+                              ),
+                              onPressed: () {
+                                ref.invalidate(todayAllMealPlansProvider);
+                              },
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Retry'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-                    const SizedBox(height: 20),
-
-                    // Tier list
-                    Expanded(
-                      child: plansAsync.when(
-                        data: (planMap) {
-                          return ListView(
-                            padding: const EdgeInsets.only(bottom: 24),
-                            children: [
-                              for (final tier in const [
-                                PlanTier.fastFood,
-                                PlanTier.standard,
-                                PlanTier.premium,
-                              ]) ...[
-                                _buildTierCard(
-                                  context,
-                                  ref,
-                                  tier: tier,
-                                  plan: planMap[tier],
+  Widget _buildHeader(
+    BuildContext context,
+    WidgetRef ref,
+    String todayFormatted,
+    String mealSlot,
+  ) {
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+      child: Container(
+        width: double.infinity,
+        color: _navy,
+        child: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // Mascot illustration anchored to bottom-right
+                  Positioned(
+                    right: -10,
+                    bottom: -24,
+                    child: IgnorePointer(
+                      child: Image.asset(
+                        'assets/images/mascot_flame.png',
+                        width: 148,
+                        height: 148,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Top bar: date pill on left, bell & avatar on right
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _navy,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: _navyBorder,
+                                  width: 1.2,
                                 ),
-                                const SizedBox(height: 12),
-                              ],
-                            ],
-                          );
-                        },
-                        loading: () => const Center(
-                          child: MealLoadingAnimation(
-                            message: 'CHECKING PLANS',
-                            width: 150,
-                            height: 95,
-                          ),
-                        ),
-                        error: (err, _) => Center(
-                          child: AppCard(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 48,
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.dangerSoft,
-                                    borderRadius:
-                                        BorderRadius.circular(AppRadius.md),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 14,
+                                    color: _periwinkle,
                                   ),
-                                  child: const Icon(Icons.error_outline_rounded,
-                                      color: AppColors.danger),
-                                ),
-                                const SizedBox(height: 14),
-                                const Text(
-                                  'Couldn\'t load plans',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  '$err',
-                                  style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 13),
-                                  textAlign: TextAlign.center,
-                                ),
-                                const SizedBox(height: 16),
-                                FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: AppColors.primary,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(AppRadius.md),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    todayFormatted,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
-                                  onPressed: () {
-                                    ref.invalidate(todayAllMealPlansProvider);
-                                  },
-                                  icon: const Icon(Icons.refresh_rounded,
-                                      size: 18),
-                                  label: const Text('Retry'),
-                                ),
+                                ],
+                              ),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _buildNotificationBell(context, ref),
+                                const SizedBox(width: 10),
+                                _buildUserCircleButton(ref),
                               ],
                             ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 112),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'What will you\ncook for $mealSlot?',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.15,
+                                  letterSpacing: -0.6,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              const Text(
+                                'Track your active kitchen request or\nswitch meal slots below.',
+                                style: TextStyle(
+                                  color: _periwinkleMuted,
+                                  fontSize: 12.5,
+                                  height: 1.4,
+                                  fontWeight: FontWeight.w400,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -214,29 +324,24 @@ class TierSelectionScreen extends ConsumerWidget {
           child: Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(
-              gradient: AppGradients.primary,
+            decoration: const BoxDecoration(
+              color: _periwinkle,
               shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.18),
-                width: 1.5,
-              ),
-              boxShadow: AppShadows.glow(AppColors.primary),
             ),
             alignment: Alignment.center,
             child: chef != null && initials.isNotEmpty
                 ? Text(
                     initials,
                     style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
+                      color: _navy,
+                      fontSize: 14,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
+                      letterSpacing: 0.3,
                     ),
                   )
                 : const Icon(
                     Icons.person_rounded,
-                    color: Colors.white,
+                    color: _navy,
                     size: 22,
                   ),
           ),
@@ -252,111 +357,223 @@ class TierSelectionScreen extends ConsumerWidget {
     required MealPlan? plan,
   }) {
     final isLocked = plan != null;
-    final accent = tier.accent;
+    final IconData iconData = switch (tier) {
+      PlanTier.fastFood => Icons.fastfood_outlined,
+      PlanTier.standard => Icons.restaurant_rounded,
+      PlanTier.premium => Icons.workspace_premium_outlined,
+    };
 
-    return AppCard(
-      padding: const EdgeInsets.all(18),
-      onTap: () {
-        ref.read(selectedTierProvider.notifier).state = tier;
-        Navigator.of(context)
-            .push(
-          MaterialPageRoute(
-            builder: (_) => VotingScreen(initialTier: tier),
+    return Material(
+      color: _navy,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          ref.read(selectedTierProvider.notifier).state = tier;
+          Navigator.of(context)
+              .push(
+            MaterialPageRoute(
+              builder: (_) => VotingScreen(initialTier: tier),
+            ),
+          )
+              .then((_) {
+            ref.invalidate(todayAllMealPlansProvider);
+          });
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(iconData, color: _navy, size: 22),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tier.prettyName,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          isLocked
+                              ? 'Planned by ${_titleCase(plan.chefName)}'
+                              : 'No meal locked in yet',
+                          style: const TextStyle(
+                            color: _periwinkleMuted,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Icon(
+                    Icons.arrow_forward_rounded,
+                    color: _periwinkle,
+                    size: 20,
+                  ),
+                ],
+              ),
+              if (isLocked) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    children: [
+                      _dishRow('Main', plan.mainDish),
+                      const SizedBox(height: 8),
+                      _dishRow('Side', plan.sideDishDisplay),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
-        )
-            .then((_) {
-          ref.invalidate(todayAllMealPlansProvider);
-        });
-      },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusCard({
+    required String mealSlot,
+    required bool hasAnyLocked,
+  }) {
+    final badgeLabel = hasAnyLocked ? 'In Progress' : 'Pending';
+    final title =
+        hasAnyLocked ? 'Your request is Cooking' : 'No active kitchen request';
+    final subtitle = hasAnyLocked
+        ? '$mealSlot preparation is underway.'
+        : 'Lock in a $mealSlot meal tier above to start cooking.';
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _navy, width: 1.2),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(
+              color: _navy,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.soup_kitchen_outlined,
+                  color: Colors.white,
+                  size: 14,
                 ),
-                child: Icon(tier.icon, color: accent, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tier.prettyName,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      isLocked
-                          ? 'Planned by ${_titleCase(plan.chefName)}'
-                          : 'No meal locked in yet',
-                      style: const TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.25),
-                    width: 1,
+                const SizedBox(width: 6),
+                Text(
+                  badgeLabel,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                child: const Icon(
-                  Icons.arrow_forward_rounded,
-                  color: AppColors.primary,
-                  size: 18,
-                ),
-              ),
-            ],
-          ),
-          if (isLocked) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Column(
-                children: [
-                  _dishRow('Main', plan.mainDish, accent),
-                  const SizedBox(height: 8),
-                  _dishRow('Side', plan.sideDishDisplay, accent),
-                ],
-              ),
+              ],
             ),
-          ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: const TextStyle(
+              color: _navy,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: const TextStyle(
+              color: _bodySubtext,
+              fontSize: 12.5,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _dishRow(String label, String value, Color accent) {
+  Widget _buildMealSlotCard({
+    required WidgetRef ref,
+    required String label,
+    required IconData icon,
+    required bool selected,
+  }) {
+    return Material(
+      color: selected ? const Color(0xFFF4F5FF) : Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => ref.read(selectedMealSlotProvider.notifier).state = label,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 22),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: selected ? _navy : _navy.withValues(alpha: 0.45),
+              width: selected ? 1.6 : 1.0,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: _navy, size: 24),
+              const SizedBox(height: 10),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: _navy,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dishRow(String label, String value) {
     return Row(
       children: [
         Container(
           width: 6,
           height: 6,
-          decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+          decoration: const BoxDecoration(
+            color: _periwinkle,
+            shape: BoxShape.circle,
+          ),
         ),
         const SizedBox(width: 10),
         SizedBox(
@@ -364,7 +581,7 @@ class TierSelectionScreen extends ConsumerWidget {
           child: Text(
             label,
             style: const TextStyle(
-              color: AppColors.textMuted,
+              color: _periwinkleMuted,
               fontSize: 12.5,
               fontWeight: FontWeight.w500,
             ),
@@ -375,7 +592,7 @@ class TierSelectionScreen extends ConsumerWidget {
             _titleCase(value),
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              color: AppColors.textPrimary,
+              color: Colors.white,
               fontSize: 13.5,
               fontWeight: FontWeight.w600,
             ),
@@ -401,57 +618,38 @@ class TierSelectionScreen extends ConsumerWidget {
     final hasUnread = ref.watch(hasUnreadNotificationsProvider);
 
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      splashColor: const Color(0xFFFF7A00).withValues(alpha: 0.20),
-      highlightColor: const Color(0xFFFF9100).withValues(alpha: 0.10),
+      customBorder: const CircleBorder(),
       onTap: () => NotificationScreen.open(context),
       child: Container(
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: const Color(0xFF161519),
-          borderRadius: BorderRadius.circular(14),
+          color: _navy,
+          shape: BoxShape.circle,
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.10),
-            width: 1.0,
+            color: _navyBorder,
+            width: 1.2,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.25),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
         child: Stack(
           alignment: Alignment.center,
           children: [
             const Icon(
-              Icons.notifications_outlined,
-              color: AppColors.textPrimary,
+              Icons.notifications_none_rounded,
+              color: Colors.white,
               size: 22,
             ),
             if (hasUnread)
               Positioned(
                 top: 9,
-                right: 9,
+                right: 10,
                 child: Container(
                   width: 9,
                   height: 9,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: const Color(0xFFEF4444),
-                    border: Border.all(
-                      color: const Color(0xFF161519),
-                      width: 1.5,
-                    ),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x99EF4444),
-                        blurRadius: 6,
-                        spreadRadius: 1,
-                      ),
-                    ],
+                    border: Border.all(color: _navy, width: 1.5),
                   ),
                 ),
               ),

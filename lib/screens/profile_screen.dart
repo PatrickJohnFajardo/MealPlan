@@ -14,6 +14,14 @@ import 'main_shell.dart';
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
+  static const _navy = Color(0xFF181A33);
+  static const _cardNavy = Color(0xFF222546);
+  static const _pillNavy = Color(0xFF14162B);
+  static const _navyBorder = Color(0xFF4A5399);
+  static const _periwinkle = Color(0xFF7C8BFF);
+  static const _periwinkleMuted = Color(0xFF8E95B8);
+  static const _indigo = Color(0xFF463FD6);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chef = ref.watch(activeChefProvider);
@@ -30,206 +38,280 @@ class ProfileScreen extends ConsumerWidget {
         .toUpperCase();
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: AppBackground(
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 8),
-                    Row(
+      backgroundColor: _navy,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Top bar: circular back button + centered Profile title
+                  Row(
+                    children: [
+                      InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () =>
+                            ref.read(navIndexProvider.notifier).state = 0,
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: _navy,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _navyBorder,
+                              width: 1.2,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.arrow_back_rounded,
+                            size: 20,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      const Expanded(
+                        child: Center(
+                          child: Text(
+                            'Profile',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 44),
+                    ],
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  // User profile card
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 16,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _cardNavy,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
                       children: [
-                        Material(
-                          color: AppColors.surface,
-                          shape: const CircleBorder(
-                              side: BorderSide(color: AppColors.border)),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () =>
-                                ref.read(navIndexProvider.notifier).state = 0,
-                            child: const SizedBox(
-                              width: 40,
-                              height: 40,
-                              child: Icon(Icons.arrow_back_rounded,
-                                  size: 20, color: AppColors.textPrimary),
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: const BoxDecoration(
+                            color: _periwinkle,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            initials,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
                         const SizedBox(width: 14),
-                        const Text(
-                          'Profile',
-                          style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.8,
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
+                        const _DishFamilyDropdown(),
                       ],
                     ),
-                    const SizedBox(height: 24),
-                    AppCard(
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 56,
-                            height: 56,
-                            decoration: const BoxDecoration(
-                              gradient: AppGradients.primary,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              initials,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Text(
-                              name,
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  const Text(
+                    'Attendance & Alerts',
+                    style: TextStyle(
+                      color: Color(0xFFD4D7E8),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Combined Attendance & Alerts card
+                  Container(
+                    decoration: BoxDecoration(
+                      color: _cardNavy,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        if (chef != null) ...[
+                          _TimeInCard(chefId: chef.id, chefName: name),
+                          Divider(
+                            color: _navy.withValues(alpha: 0.75),
+                            height: 1,
+                            thickness: 1,
                           ),
                         ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    if (chef != null) ...[
-                      _TimeInCard(chefId: chef.id, chefName: name),
-                      const SizedBox(height: 12),
-                    ],
-                    AppCard(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 20, vertical: 14),
-                      onTap: () {
-                        ref
-                            .read(notificationsEnabledProvider.notifier)
-                            .setEnabled(!notificationsEnabled);
-                      },
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
+                        InkWell(
+                          onTap: () {
+                            ref
+                                .read(notificationsEnabledProvider.notifier)
+                                .setEnabled(!notificationsEnabled);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 16,
                             ),
-                            child: Icon(
-                              notificationsEnabled
-                                  ? Icons.notifications_active_rounded
-                                  : Icons.notifications_none_rounded,
-                              color: AppColors.primary,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Row(
                               children: [
-                                Text(
-                                  'Push Notifications',
-                                  style: TextStyle(
-                                    color: AppColors.textPrimary,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: _indigo,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    notificationsEnabled
+                                        ? Icons.notifications_active_outlined
+                                        : Icons.notifications_none_rounded,
+                                    color: Colors.white,
+                                    size: 21,
                                   ),
                                 ),
-                                SizedBox(height: 2),
-                                Text(
-                                  'Alert on device when a meal plan is locked',
-                                  style: TextStyle(
-                                    color: AppColors.textMuted,
-                                    fontSize: 12.5,
+                                const SizedBox(width: 14),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Push Notifications',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      SizedBox(height: 2),
+                                      Text(
+                                        'Alert when a meal plan is locked',
+                                        style: TextStyle(
+                                          color: _periwinkleMuted,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
                                   ),
+                                ),
+                                Switch(
+                                  value: notificationsEnabled,
+                                  activeThumbColor: Colors.white,
+                                  activeTrackColor: _indigo,
+                                  inactiveThumbColor: Colors.white,
+                                  inactiveTrackColor: _pillNavy,
+                                  onChanged: (val) {
+                                    ref
+                                        .read(notificationsEnabledProvider
+                                            .notifier)
+                                        .setEnabled(val);
+                                  },
                                 ),
                               ],
                             ),
                           ),
-                          Switch.adaptive(
-                            value: notificationsEnabled,
-                            activeTrackColor: AppColors.primary,
-                            activeThumbColor: Colors.white,
-                            onChanged: (val) {
-                              ref
-                                  .read(notificationsEnabledProvider.notifier)
-                                  .setEnabled(val);
-                            },
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    if (isAdmin) ...[
-                      const SizedBox(height: 16),
-                      AppCard(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 14),
+                  ),
+
+                  if (isAdmin) ...[
+                    const SizedBox(height: 14),
+                    Material(
+                      color: _cardNavy,
+                      borderRadius: BorderRadius.circular(20),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
                         onTap: () => _openManageChefsSheet(context),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color:
-                                    AppColors.primary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 16,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: _indigo.withValues(alpha: 0.25),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(
+                                  Icons.group_rounded,
+                                  color: _periwinkle,
+                                  size: 21,
+                                ),
                               ),
-                              child: const Icon(
-                                Icons.group_rounded,
-                                color: AppColors.primary,
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Manage Chefs',
-                                    style: TextStyle(
-                                      color: AppColors.textPrimary,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
+                              const SizedBox(width: 14),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Manage Chefs',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    'Add, edit, or deactivate chef accounts',
-                                    style: TextStyle(
-                                      color: AppColors.textMuted,
-                                      fontSize: 12.5,
+                                    SizedBox(height: 2),
+                                    Text(
+                                      'Add, edit, or deactivate chef accounts',
+                                      style: TextStyle(
+                                        color: _periwinkleMuted,
+                                        fontSize: 12,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            const Icon(
-                              Icons.chevron_right_rounded,
-                              color: AppColors.textSecondary,
-                            ),
-                          ],
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: _periwinkleMuted,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ],
-                    const SizedBox(height: 16),
-                    AppCard(
+                    ),
+                  ],
+
+                  const Spacer(),
+
+                  // Bottom Log out button
+                  Material(
+                    color: _cardNavy,
+                    borderRadius: BorderRadius.circular(18),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
                       onTap: () async {
                         await ref.read(sessionServiceProvider).clearSession();
                         ref.read(activeChefProvider.notifier).state = null;
@@ -237,27 +319,43 @@ class ProfileScreen extends ConsumerWidget {
                         if (context.mounted) {
                           Navigator.of(context).pushReplacement(
                             MaterialPageRoute(
-                                builder: (_) => const ChefLoginScreen()),
+                              builder: (_) => const ChefLoginScreen(),
+                            ),
                           );
                         }
                       },
-                      child: const Row(
-                        children: [
-                          Icon(Icons.logout_rounded, color: AppColors.danger),
-                          SizedBox(width: 14),
-                          Text(
-                            'Log out',
-                            style: TextStyle(
-                              color: AppColors.danger,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: _navyBorder.withValues(alpha: 0.65),
+                            width: 1.1,
                           ),
-                        ],
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.logout_rounded,
+                              color: _periwinkle,
+                              size: 20,
+                            ),
+                            SizedBox(width: 10),
+                            Text(
+                              'Log out',
+                              style: TextStyle(
+                                color: _periwinkle,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -885,72 +983,146 @@ class _TimeInCardState extends State<_TimeInCard> {
   @override
   Widget build(BuildContext context) {
     final timedIn = _todayTimeIn != null;
-    return AppCard(
+    return InkWell(
       onTap: timedIn || _loading ? null : _handleTimeIn,
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: (timedIn ? Colors.green : Colors.red)
-                  .withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: (timedIn ? const Color(0xFF10B981) : Colors.red)
+                    .withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                timedIn
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.cancel_outlined,
+                color: timedIn ? const Color(0xFF22C55E) : Colors.redAccent,
+                size: 22,
+              ),
             ),
-            child: Icon(
-              timedIn ? Icons.check_circle_rounded : Icons.cancel_rounded,
-              color: timedIn ? Colors.green : Colors.red,
-              size: 22,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Daily Time In',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    timedIn
+                        ? 'Timed in today at $_todayTimeIn'
+                        : 'Tap to record your Time In to Google Sheets',
+                    style: const TextStyle(
+                      color: Color(0xFF8E95B8),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Daily Time In',
+            if (_loading)
+              const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Color(0xFF7C8BFF),
+                ),
+              )
+            else if (!timedIn)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF463FD6),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  'Time In',
                   style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 15,
+                    color: Colors.white,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                Text(
-                  timedIn
-                      ? 'Timed in today at $_todayTimeIn'
-                      : 'Tap to record your Time In to Google Sheets',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DishFamilyDropdown extends StatefulWidget {
+  const _DishFamilyDropdown();
+
+  @override
+  State<_DishFamilyDropdown> createState() => _DishFamilyDropdownState();
+}
+
+class _DishFamilyDropdownState extends State<_DishFamilyDropdown> {
+  String _selected = 'Dish Family';
+  static const _options = ['Dish Family', 'Fast Food', 'Standard', 'Premium'];
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      color: const Color(0xFF222546),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xFF4A5399), width: 1),
+      ),
+      onSelected: (value) => setState(() => _selected = value),
+      itemBuilder: (_) => [
+        for (final opt in _options)
+          PopupMenuItem<String>(
+            value: opt,
+            child: Text(
+              opt,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
-          if (_loading)
-            const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else if (!timedIn)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Text(
-                'Time In',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF14162B),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _selected,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
               ),
             ),
-        ],
+            const SizedBox(width: 6),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: Color(0xFF7C8BFF),
+              size: 18,
+            ),
+          ],
+        ),
       ),
     );
   }

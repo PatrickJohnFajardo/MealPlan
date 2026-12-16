@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
 
-/// Bottom navigation: Dishes | Home | History.
+/// Floating 5-icon pill bottom navigation bar:
+/// Home (0) | Calendar (5) | Add (+) (2) | Dishes (1) | History (3).
 class AppBottomNav extends StatelessWidget {
-  /// 1 = Dishes, 0 = Home, 3 = History.
   final int currentIndex;
   final ValueChanged<int> onTap;
 
@@ -13,103 +12,73 @@ class AppBottomNav extends StatelessWidget {
     required this.onTap,
   });
 
+  static const _navy = Color(0xFF181A33);
+  static const _periwinkle = Color(0xFF7C8BFF);
+  static const _iconInactive = Color(0xFF8C96D6);
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(
-          top: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.5),
-            blurRadius: 24,
-            offset: const Offset(0, -6),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 72,
-          child: Row(
-            children: [
-              _item(1, Icons.search_rounded, Icons.search_rounded, 'Dishes'),
-              _assetItem(0, 'assets/images/lunchbox.png', 'Home'),
-              _item(3, Icons.history_rounded, Icons.history_rounded, 'History'),
-            ],
+    return SafeArea(
+      top: false,
+      child: Center(
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+            child: Container(
+              height: 68,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: _navy,
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: [
+                  BoxShadow(
+                    color: _navy.withValues(alpha: 0.28),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _navItem(0, Icons.home_outlined, 'Home'),
+                  _navItem(5, Icons.calendar_today_outlined, 'Calendar'),
+                  _navItem(2, Icons.add_circle_outline_rounded, 'Add Dish'),
+                  _navItem(1, Icons.room_service_outlined, 'Dishes'),
+                  _navItem(3, Icons.history_rounded, 'History'),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _assetItem(int index, String assetPath, String label) {
+  Widget _navItem(int index, IconData icon, String tooltip) {
     final selected = currentIndex == index;
-    final color = selected ? AppColors.primary : AppColors.textMuted;
-    return Expanded(
+    return Tooltip(
+      message: tooltip,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        splashColor: AppColors.primary.withValues(alpha: 0.2),
-        highlightColor: AppColors.primary.withValues(alpha: 0.1),
+        customBorder: const CircleBorder(),
         onTap: () => onTap(index),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AnimatedScale(
-              scale: selected ? 1.1 : 1.0,
-              duration: const Duration(milliseconds: 180),
-              child: Image.asset(
-                assetPath,
-                width: 24,
-                height: 24,
-                color: color,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _item(int index, IconData icon, IconData activeIcon, String label) {
-    final selected = currentIndex == index;
-    final color = selected ? AppColors.primary : AppColors.textMuted;
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        splashColor: AppColors.primary.withValues(alpha: 0.2),
-        highlightColor: AppColors.primary.withValues(alpha: 0.1),
-        onTap: () => onTap(index),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AnimatedScale(
-              scale: selected ? 1.1 : 1.0,
-              duration: const Duration(milliseconds: 180),
-              child: Icon(selected ? activeIcon : icon, color: color, size: 24),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ],
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: selected ? _periwinkle : Colors.transparent,
+            shape: BoxShape.circle,
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            icon,
+            color: selected ? Colors.white : _iconInactive,
+            size: 24,
+          ),
         ),
       ),
     );
