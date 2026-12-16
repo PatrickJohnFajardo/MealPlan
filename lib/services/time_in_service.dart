@@ -100,6 +100,8 @@ class TimeInService {
 
       final webhookUrl =
           (configDoc.data()?['webhookUrl'] as String?)?.trim() ?? '';
+      final apiSecret =
+          (configDoc.data()?['apiSecret'] as String?)?.trim() ?? '';
 
       if (webhookUrl.isEmpty) {
         return const TimeInResult(
@@ -109,17 +111,34 @@ class TimeInService {
         );
       }
 
+      final parsedWebhook = Uri.tryParse(webhookUrl);
+      if (parsedWebhook == null ||
+          parsedWebhook.scheme.toLowerCase() != 'https') {
+        return const TimeInResult(
+          success: false,
+          message: 'Invalid webhook URL: HTTPS is required.',
+        );
+      }
+
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        if (apiSecret.isNotEmpty) 'X-Api-Secret': apiSecret,
+      };
+
+      final payload = <String, dynamic>{
+        'date': dateStr,
+        'day': dayStr,
+        'chefName': chefName,
+        'timeIn': timeStr,
+        'status': 'Present',
+        'notes': notes,
+        if (apiSecret.isNotEmpty) 'apiSecret': apiSecret,
+      };
+
       final response = await http.post(
-        Uri.parse(webhookUrl),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'date': dateStr,
-          'day': dayStr,
-          'chefName': chefName,
-          'timeIn': timeStr,
-          'status': 'Present',
-          'notes': notes,
-        }),
+        parsedWebhook,
+        headers: headers,
+        body: jsonEncode(payload),
       );
 
       // Google Apps Script returns 200 or 302 redirect on success
