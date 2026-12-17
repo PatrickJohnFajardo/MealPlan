@@ -36,6 +36,12 @@ class UpdateService {
 
       if (!approved || apkUrl.isEmpty || remoteVersionCode <= 0) return;
 
+      final parsedUri = Uri.tryParse(apkUrl);
+      if (parsedUri == null || parsedUri.scheme.toLowerCase() != 'https') {
+        debugPrint('UpdateService: Rejected non-HTTPS apkUrl');
+        return;
+      }
+
       final packageInfo = await PackageInfo.fromPlatform();
       final currentBuildNumber = int.tryParse(packageInfo.buildNumber) ?? 0;
 

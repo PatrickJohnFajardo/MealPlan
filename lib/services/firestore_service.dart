@@ -1,17 +1,33 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import '../models/chef_account.dart';
 import '../models/dish.dart';
 import '../models/meal_plan.dart';
 import '../models/plan_tier.dart';
+import '../models/user_vote.dart';
+import '../models/voting_session.dart';
 
-/// Handles all Firestore read/write operations for meal plans, lockout history, dishes, and chef accounts.
+/// Result of a transactional meal-plan lock attempt.
+class MealPlanLockResult {
+  final MealPlan plan;
+  final bool lockedByOther;
+
+  const MealPlanLockResult({
+    required this.plan,
+    required this.lockedByOther,
+  });
+}
+
+/// Handles all Firestore read/write operations for meal plans, lockout history,
+/// dishes, voting sessions, and chef accounts.
 ///
 /// Collections:
-/// - `winning_meals`: Daily winning combos and chef plans.
-/// - `meal_plans`: Dedicated collection for meal plans.
+/// - `winning_meals`: Canonical daily winning combos and locked-in chef plans.
+/// - `voting_sessions`: Chef-selected 2-dish shortlists (1 Dry, 1 With Soup) for tomorrow.
+/// - `voting_sessions/{date}/votes`: User votes (1 doc per user UID).
 /// - `dishes`: Master menu catalog.
-/// - `chefs`: Chef accounts, phone numbers, and PINs.
+/// - `chefs`: Chef accounts and profiles.
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
@@ -19,6 +35,10 @@ class FirestoreService {
 
   /// Returns today's date as a "yyyy-MM-dd" string.
   String get todayString => _dateFmt.format(DateTime.now());
+
+  /// Returns tomorrow's date as a "yyyy-MM-dd" string.
+  String get tomorrowString =>
+      _dateFmt.format(DateTime.now().add(const Duration(days: 1)));
 
   // ---------------------------------------------------------------------------
   // Chef Accounts & Authentication
@@ -190,8 +210,42 @@ class FirestoreService {
   }
 
   // ---------------------------------------------------------------------------
-  // Chef Meal Plans (Jen, Standard, Premium)
+  // Chef Meal Plans (FastFood, Standard, Premium) — Canonical: `winning_meals`
   // ---------------------------------------------------------------------------
+
+  /// Atomically locks in [plan] if no plan exists yet for `{date}_{tier}`.
+  ///
+  /// If another device already locked in a plan for the same date & tier,
+  /// returns that existing plan with `lockedByOther: true` without overwriting.
+  Future<MealPlanLockResult> lockMealPlanTransaction(MealPlan plan) async {
+    final docId = '${plan.date}_${plan.tier.name}';
+    final docRef = _db.collection('winning_meals').doc(docId);
+
+    return _db.runTransaction<MealPlanLockResult>((tx) async {
+      final snapshot = await tx.get(docRef);
+      if (snapshot.exists && snapshot.data() != null) {
+        return MealPlanLockResult(
+          plan: MealPlan.fromFirestore(snapshot.data()!, id: snapshot.id),
+          lockedByOther: true,
+        );
+      }
+
+      tx.set(docRef, {
+        'date': plan.date,
+        'tier': plan.tier.name,
+        'mainDish': plan.mainDish,
+        'sideDish': plan.sideDish,
+        'chefName': plan.chefName,
+        'lockedAt': plan.lockedAt.toIso8601String(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      return MealPlanLockResult(
+        plan: plan,
+        lockedByOther: false,
+      );
+    });
+  }
 
   /// Saves or updates the locked-in meal plan for a specific date and tier.
   Future<void> saveMealPlan(MealPlan plan) async {
@@ -206,13 +260,7 @@ class FirestoreService {
       'createdAt': FieldValue.serverTimestamp(),
     };
 
-    // Primary: Save to winning_meals (matches deployed Firestore rules)
     await _db.collection('winning_meals').doc(docId).set(data);
-
-    // Also attempt saving to meal_plans collection
-    try {
-      await _db.collection('meal_plans').doc(docId).set(plan.toFirestore());
-    } catch (_) {}
   }
 
   /// Retrieves the meal plan for a specific date and tier, if one exists.
@@ -225,16 +273,11 @@ class FirestoreService {
     try {
       final doc = await _db.collection('winning_meals').doc(docId).get();
       if (doc.exists && doc.data() != null) {
-        return MealPlan.fromFirestore(doc.data()!);
+        return MealPlan.fromFirestore(doc.data()!, id: doc.id);
       }
-    } catch (_) {}
-
-    try {
-      final doc = await _db.collection('meal_plans').doc(docId).get();
-      if (doc.exists && doc.data() != null) {
-        return MealPlan.fromFirestore(doc.data()!);
-      }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('FirestoreService.getMealPlan failed ($docId): $e');
+    }
 
     return null;
   }
@@ -249,12 +292,10 @@ class FirestoreService {
       final plans = <MealPlan>[];
       for (final doc in snapshot.docs) {
         final data = doc.data();
-        final tierStr = (data['tier'] as String? ?? '').toLowerCase();
-        if (tierStr != 'jen' &&
-            data['tier'] != null &&
+        if (data['tier'] != null &&
             data['mainDish'] != null &&
             data['sideDish'] != null) {
-          plans.add(MealPlan.fromFirestore(data));
+          plans.add(MealPlan.fromFirestore(data, id: doc.id));
         }
       }
       return plans;
@@ -274,7 +315,7 @@ class FirestoreService {
         if (data['tier'] != null &&
             data['mainDish'] != null &&
             data['sideDish'] != null) {
-          plans.add(MealPlan.fromFirestore(data));
+          plans.add(MealPlan.fromFirestore(data, id: doc.id));
         }
       }
       plans.sort((a, b) => b.lockedAt.compareTo(a.lockedAt));
@@ -294,27 +335,14 @@ class FirestoreService {
 
       for (final doc in snapshot.docs) {
         final data = doc.data();
-        final tierStr = (data['tier'] as String? ?? '').toLowerCase();
-        if (tierStr != 'jen' &&
-            data['tier'] != null &&
+        if (data['tier'] != null &&
             data['mainDish'] != null &&
             data['sideDish'] != null) {
-          plans.add(MealPlan.fromFirestore(data));
+          plans.add(MealPlan.fromFirestore(data, id: doc.id));
         }
       }
-    } catch (_) {}
-
-    if (plans.isEmpty) {
-      try {
-        final snapshot = await _db
-            .collection('meal_plans')
-            .where('date', isEqualTo: date)
-            .get();
-
-        for (final doc in snapshot.docs) {
-          plans.add(MealPlan.fromFirestore(doc.data()));
-        }
-      } catch (_) {}
+    } catch (e) {
+      debugPrint('FirestoreService.getAllMealPlansForDate failed ($date): $e');
     }
 
     return plans;
@@ -329,12 +357,7 @@ class FirestoreService {
     final targetId = (docId != null && docId.isNotEmpty)
         ? docId
         : '${date}_${tier.name}';
-    try {
-      await _db.collection('winning_meals').doc(targetId).delete();
-    } catch (_) {}
-    try {
-      await _db.collection('meal_plans').doc(targetId).delete();
-    } catch (_) {}
+    await _db.collection('winning_meals').doc(targetId).delete();
   }
 
   /// Realtime stream of meal plan history (newest first).
@@ -343,8 +366,6 @@ class FirestoreService {
       final plans = <MealPlan>[];
       for (final doc in snapshot.docs) {
         final data = doc.data();
-        final tierStr = (data['tier'] as String? ?? '').toLowerCase();
-        if (tierStr == 'jen') continue;
         if (data['mainDish'] != null && data['sideDish'] != null) {
           plans.add(MealPlan.fromFirestore(data, id: doc.id));
         }
@@ -355,6 +376,144 @@ class FirestoreService {
         return b.lockedAt.compareTo(a.lockedAt);
       });
       return plans;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tomorrow's 2-Dish Shortlist Voting (1 Dry + 1 With Soup)
+  // ---------------------------------------------------------------------------
+
+  /// Publishes (or updates) a Chef-selected 2-dish shortlist for [date]
+  /// (defaults to tomorrow).
+  Future<VotingSession> publishTomorrowShortlist({
+    required Dish dryDish,
+    required Dish soupDish,
+    required String chefName,
+    String? date,
+  }) async {
+    final targetDate = (date != null && date.isNotEmpty) ? date : tomorrowString;
+    final session = VotingSession(
+      date: targetDate,
+      dryDish: ShortlistDish.fromDish(dryDish),
+      soupDish: ShortlistDish.fromDish(soupDish),
+      status: 'open',
+      createdBy: chefName,
+      createdAt: DateTime.now(),
+    );
+
+    await _db
+        .collection('voting_sessions')
+        .doc(targetDate)
+        .set(session.toFirestore());
+
+    return session;
+  }
+
+  /// Streams the voting session for [date] (e.g. tomorrow).
+  Stream<VotingSession?> streamVotingSession(String date) {
+    return _db.collection('voting_sessions').doc(date).snapshots().map((doc) {
+      if (!doc.exists || doc.data() == null) return null;
+      return VotingSession.fromFirestore(doc.data()!, id: doc.id);
+    });
+  }
+
+  /// Streams all user votes for a given voting session [date].
+  Stream<List<UserVote>> streamVotesForSession(String date) {
+    return _db
+        .collection('voting_sessions')
+        .doc(date)
+        .collection('votes')
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs
+          .map((doc) => UserVote.fromFirestore(doc.data(), id: doc.id))
+          .toList();
+    });
+  }
+
+  /// Casts or updates a user's vote for [date].
+  ///
+  /// Uses `vote.userId` as the document ID to enforce 1 vote per user per day.
+  Future<void> castVote({
+    required String date,
+    required UserVote vote,
+  }) async {
+    if (vote.userId.isEmpty) {
+      throw ArgumentError('UserVote.userId cannot be empty');
+    }
+    await _db
+        .collection('voting_sessions')
+        .doc(date)
+        .collection('votes')
+        .doc(vote.userId)
+        .set(vote.toFirestore());
+  }
+
+  /// Closes the voting session for [date], tallies the votes, and atomically
+  /// locks in the winning dish into `winning_meals/{date}_{tier}`.
+  Future<MealPlan> closeVotingAndLockWinner({
+    required String date,
+    PlanTier tier = PlanTier.standard,
+    String? lockedByChefName,
+  }) async {
+    final sessionRef = _db.collection('voting_sessions').doc(date);
+    final votesSnap = await sessionRef.collection('votes').get();
+
+    int dryVotes = 0;
+    int soupVotes = 0;
+    for (final doc in votesSnap.docs) {
+      final type = (doc.data()['selectedDishType'] as String? ?? '').toLowerCase();
+      if (type == 'soup') {
+        soupVotes++;
+      } else {
+        dryVotes++;
+      }
+    }
+
+    return _db.runTransaction<MealPlan>((tx) async {
+      final sessionDoc = await tx.get(sessionRef);
+      if (!sessionDoc.exists || sessionDoc.data() == null) {
+        throw StateError('No voting session found for $date');
+      }
+
+      final session =
+          VotingSession.fromFirestore(sessionDoc.data()!, id: sessionDoc.id);
+      final soupWins = soupVotes > dryVotes;
+      final winningDish = soupWins ? session.soupDish : session.dryDish;
+      final winningType = soupWins ? 'soup' : 'dry';
+      final now = DateTime.now();
+
+      final plan = MealPlan(
+        date: date,
+        tier: tier,
+        mainDish: winningDish.name,
+        sideDish: '',
+        chefName: lockedByChefName ?? session.createdBy,
+        lockedAt: now,
+      );
+
+      final winRef = _db.collection('winning_meals').doc('${date}_${tier.name}');
+      tx.set(winRef, {
+        'date': plan.date,
+        'tier': plan.tier.name,
+        'mainDish': plan.mainDish,
+        'sideDish': plan.sideDish,
+        'mainFamily': winningDish.family.isNotEmpty
+            ? winningDish.family
+            : winningDish.name,
+        'chefName': plan.chefName,
+        'lockedAt': plan.lockedAt.toIso8601String(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      tx.update(sessionRef, {
+        'status': 'closed',
+        'closedAt': Timestamp.fromDate(now),
+        'winningDishType': winningType,
+        'winningDishName': winningDish.name,
+      });
+
+      return plan;
     });
   }
 

@@ -28,6 +28,15 @@ class FakeFirestoreService extends Fake implements FirestoreService {
   }
 
   @override
+  Future<MealPlanLockResult> lockMealPlanTransaction(MealPlan plan) async {
+    if (savedPlan != null) {
+      return MealPlanLockResult(plan: savedPlan!, lockedByOther: true);
+    }
+    savedPlan = plan;
+    return MealPlanLockResult(plan: plan, lockedByOther: false);
+  }
+
+  @override
   Future<MealPlan?> getMealPlan({
     required String date,
     required PlanTier tier,

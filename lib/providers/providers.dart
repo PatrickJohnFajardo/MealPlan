@@ -657,20 +657,6 @@ class VotingNotifier extends StateNotifier<VotingState> {
       isSideLocked: true,
     );
 
-    // Don't overwrite a plan another device already locked in for this
-    // tier/date: show theirs instead. (Best-effort pre-check, not a
-    // transaction; a near-simultaneous lock-in can still win the race.)
-    try {
-      final existing = await _firestoreService.getMealPlan(
-        date: _firestoreService.todayString,
-        tier: targetTier,
-      );
-      if (existing != null) {
-        state = _lockedStateFor(existing, lockedByOther: true);
-        return;
-      }
-    } catch (_) {}
-
     try {
       final plan = MealPlan(
         date: _firestoreService.todayString,
@@ -681,7 +667,11 @@ class VotingNotifier extends StateNotifier<VotingState> {
         lockedAt: DateTime.now(),
       );
 
-      await _firestoreService.saveMealPlan(plan);
+      final result = await _firestoreService.lockMealPlanTransaction(plan);
+      if (result.lockedByOther) {
+        state = _lockedStateFor(result.plan, lockedByOther: true);
+        return;
+      }
 
       state = state.copyWith(
         step: VotingStep.submitted,
@@ -692,7 +682,8 @@ class VotingNotifier extends StateNotifier<VotingState> {
         sideIsNone: isSideNone,
         isMainLocked: true,
         isSideLocked: true,
-        savedPlan: plan,
+        savedPlan: result.plan,
+        lockedByOther: false,
       );
     } catch (e) {
       state = state.copyWith(

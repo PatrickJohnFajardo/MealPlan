@@ -1,0 +1,57 @@
+tier,name,family,category,dishType,isSaucy
+fastFood,Chickenjoy / Crispy Fried Chicken,Fried Chicken,Main,dry,false
+fastFood,Burger Steak with Mushroom Gravy,Burger Steak,Main,dry,true
+fastFood,Jollibee-Style Sweet Spaghetti & Chicken,Spaghetti,Main,dry,true
+fastFood,Chicken Inasal (Paa / Pecho),Inasal,Main,dry,false
+fastFood,Pork Sisig with Egg,Sisig,Main,dry,false
+fastFood,Crispy Chicken Sandwich,Chicken Sandwich,Main,dry,false
+fastFood,Classic Cheeseburger / Yum Burger,Burger,Main,dry,false
+fastFood,Sweet & Sour Pork (Chowking-style),Sweet & Sour,Main,dry,true
+fastFood,Pork Chao Fan with Siomai,Chao Fan,Main,dry,false
+fastFood,Beef Tapa Silog (Tapsilog),Silog,Main,dry,false
+fastFood,Longganisa Silog (Longsilog),Silog,Main,dry,false
+fastFood,Pork Tocino Silog (Tocilog),Silog,Main,dry,false
+fastFood,Beef Mami,Mami,Main,soup,true
+fastFood,Wonton Noodle Soup,Mami,Main,soup,true
+fastFood,Batchoy (La Paz Batchoy),Batchoy,Main,soup,true
+fastFood,Arroz Caldo / Lugaw with Tokwa't Baboy,Lugaw,Main,soup,true
+fastFood,Beef Pares with Soup,Pares,Main,soup,true
+fastFood,Chicken Sopas,Sopas,Main,soup,true
+standard,Pork Adobo,Adobo,Main,dry,true
+standard,Chicken Adobo,Adobo,Main,dry,true
+standard,Adobong Sitaw with Pork,Adobo,Main,dry,false
+standard,Pork Menudo,Menudo,Main,dry,true
+standard,Chicken Afritada,Afritada,Main,dry,true
+standard,Beef Mechado,Mechado,Main,dry,true
+standard,Pork Bistek Tagalog,Bistek,Main,dry,true
+standard,Pork Giniling (Picadillo),Giniling,Main,dry,true
+standard,Lumpiang Shanghai,Lumpia,Main,dry,false
+standard,Fried Daing na Bangus,Bangus,Main,dry,false
+standard,Tortang Talong with Ground Pork,Torta,Main,dry,false
+standard,Pork BBQ Skewers,BBQ,Main,dry,false
+standard,Ginisang Monggo with Chicharon,Monggo,Main,soup,true
+standard,Sinigang na Baboy,Sinigang,Main,soup,true
+standard,Sinigang na Bangus,Sinigang,Main,soup,true
+standard,Chicken Tinola,Tinola,Main,soup,true
+standard,Nilagang Baboy,Nilaga,Main,soup,true
+standard,Pork Lauya / Nilagang Baka,Nilaga,Main,soup,true
+standard,Pesang Isda (Dalag / Tilapia),Pesa,Main,soup,true
+standard,Misua with Patola & Meatballs,Misua,Main,soup,true
+premium,Lechon Kawali,Lechon,Main,dry,false
+premium,Crispy Pata,Crispy Pata,Main,dry,false
+premium,Beef Kare-Kare with Bagoong,Kare-Kare,Main,dry,true
+premium,Beef Caldereta (Spicy / Cheesy),Caldereta,Main,dry,true
+premium,Lengua Estofado,Lengua,Main,dry,true
+premium,Beef Salpicao,Salpicao,Main,dry,false
+premium,Roast Beef with Mushroom Gravy,Roast Beef,Main,dry,true
+premium,Stuffed Rellenong Bangus,Bangus,Main,dry,false
+premium,Buttered Garlic Shrimp / Prawns,Shrimp,Main,dry,false
+premium,Sizzling Gambas,Shrimp,Main,dry,true
+premium,Pork Binagoongan with Talong,Binagoongan,Main,dry,true
+premium,Chicken Cordon Bleu,Cordon Bleu,Main,dry,false
+premium,Bulalo (Beef Shank Marrow Soup),Bulalo,Main,soup,true
+premium,Sinigang na Hipon (Prawns),Sinigang,Main,soup,true
+premium,Sinigang na Salmon Belly sa Miso,Sinigang,Main,soup,true
+premium,Kansi (Ilonggo Beef Shank Soup),Kansi,Main,soup,true
+premium,Pochero (Cebuano / Tagalog Beef),Pochero,Main,soup,true
+premium,Papaitan / Sinampalukang Kambing,Sinampalukan,Main,soup,true
