@@ -93,20 +93,41 @@ class _MainShellState extends ConsumerState<MainShell> {
       _ => 0,
     };
 
+    const pages = <Widget>[
+      TierSelectionScreen(),
+      MenuManagementScreen(),
+      HistoryScreen(),
+      ProfileScreen(),
+      CalendarScreen(),
+    ];
+
     return Scaffold(
       backgroundColor: (index == 0 || index == 1 || index == 3)
           ? Colors.white
           : AppColors.background,
       extendBody: true,
-      body: IndexedStack(
-        index: stackIndex,
-        children: const [
-          TierSelectionScreen(),
-          MenuManagementScreen(),
-          HistoryScreen(),
-          ProfileScreen(),
-          CalendarScreen(),
-        ],
+      body: Stack(
+        fit: StackFit.expand,
+        children: List<Widget>.generate(pages.length, (i) {
+          final isActive = i == stackIndex;
+          return IgnorePointer(
+            ignoring: !isActive,
+            child: AnimatedOpacity(
+              opacity: isActive ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: AnimatedScale(
+                scale: isActive ? 1.0 : 0.985,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: TickerMode(
+                  enabled: isActive,
+                  child: pages[i],
+                ),
+              ),
+            ),
+          );
+        }),
       ),
       bottomNavigationBar: index == 4
           ? null

@@ -7,6 +7,7 @@ import '../providers/providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dish_card.dart';
 import '../widgets/meal_loading_animation.dart';
+import '../widgets/smooth_motion.dart';
 import '../widgets/vote_button.dart';
 
 /// The meal planning screen presenting Main Course and Side Dish on one unified screen,
@@ -207,36 +208,40 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                     right: -4,
                     bottom: -24,
                     child: IgnorePointer(
-                      child: Image.asset(
-                        'assets/images/mascot_flame.png',
-                        width: 126,
-                        height: 126,
-                        fit: BoxFit.contain,
+                      child: FloatingMascot(
+                        child: Image.asset(
+                          'assets/images/mascot_flame.png',
+                          width: 126,
+                          height: 126,
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 38),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                     child: Row(
                       children: [
-                        InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => Navigator.of(context).maybePop(),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: _navy,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.55),
-                                width: 1.2,
+                        SmoothTapScale(
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => Navigator.of(context).maybePop(),
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: _navy,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.55),
+                                  width: 1.2,
+                                ),
                               ),
-                            ),
-                            child: const Icon(
-                              Icons.arrow_back_rounded,
-                              color: Colors.white,
-                              size: 20,
+                              child: const Icon(
+                                Icons.arrow_back_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
                             ),
                           ),
                         ),
@@ -253,12 +258,13 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                         const SizedBox(width: 14),
                         Expanded(
                           child: Padding(
-                            padding: const EdgeInsets.only(right: 92),
+                            padding: const EdgeInsets.only(right: 108),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   '${tier.prettyName} plan',
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 19,
@@ -269,6 +275,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                                 const SizedBox(height: 2),
                                 Text(
                                   'Session · ${_titleCase(chefName)}',
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: _periwinkleMuted,
                                     fontSize: 13,
@@ -388,11 +395,13 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
       children: [
         _buildTopBar(tier, chefName),
         Expanded(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+          child: SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   children: [
                     // ---- MAIN COURSE SECTION ----
@@ -451,6 +460,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
               ),
             ),
           ),
+          ),
         ),
       ],
     );
@@ -479,18 +489,33 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
             children: [
               _sectionHeader(title, icon),
               const Spacer(),
-              if (isLocked)
-                const AppBadge(
-                  label: 'Confirmed',
-                  color: AppColors.success,
-                  icon: Icons.check_rounded,
-                )
-              else if (_isSpinning)
-                const AppBadge(
-                  label: 'Spinning',
-                  color: _periwinkle,
-                  icon: Icons.autorenew_rounded,
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.9, end: 1.0).animate(anim),
+                    child: child,
+                  ),
                 ),
+                child: isLocked
+                    ? const AppBadge(
+                        key: ValueKey<String>('confirmed'),
+                        label: 'Confirmed',
+                        color: AppColors.success,
+                        icon: Icons.check_rounded,
+                      )
+                    : _isSpinning
+                        ? const AppBadge(
+                            key: ValueKey<String>('spinning'),
+                            label: 'Spinning',
+                            color: _periwinkle,
+                            icon: Icons.autorenew_rounded,
+                          )
+                        : const SizedBox.shrink(key: ValueKey<String>('none')),
+              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -505,51 +530,58 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
             children: [
               if (canReroll)
                 Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.65),
-                        width: 1.2,
+                  child: SmoothTapScale(
+                    enabled: !_isSpinning,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.65),
+                          width: 1.2,
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                       ),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    onPressed: _isSpinning ? null : onReroll,
-                    icon: const Icon(Icons.casino_outlined, size: 18),
-                    label: const Text(
-                      'Reroll',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
+                      onPressed: _isSpinning ? null : onReroll,
+                      icon: const Icon(Icons.casino_outlined, size: 18),
+                      label: const Text(
+                        'Reroll',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
                 ),
               if (canReroll) const SizedBox(width: 12),
               Expanded(
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor:
-                        isLocked ? const Color(0xFF2B2F52) : _periwinkle,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999),
+                child: SmoothTapScale(
+                  enabled: !_isSpinning && dish != null,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor:
+                          isLocked ? const Color(0xFF2B2F52) : _periwinkle,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                     ),
-                  ),
-                  onPressed: _isSpinning || dish == null ? null : onToggleLock,
-                  icon: Icon(
-                    isLocked ? Icons.lock_open_rounded : Icons.lock_rounded,
-                    size: 18,
-                  ),
-                  label: Text(
-                    isLocked ? 'Unlock' : 'Lock In',
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
+                    onPressed:
+                        _isSpinning || dish == null ? null : onToggleLock,
+                    icon: Icon(
+                      isLocked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                      size: 18,
+                    ),
+                    label: Text(
+                      isLocked ? 'Unlock' : 'Lock In',
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -588,12 +620,20 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     String chefName,
     VotingState votingState,
   ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        children: [
-          _buildTopBar(tier, chefName),
-          const Spacer(flex: 2),
+    return Column(
+      children: [
+        _buildTopBar(tier, chefName),
+        Expanded(
+          child: SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    children: [
+                      const Spacer(flex: 2),
 
           Container(
             padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
@@ -704,8 +744,14 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
           ),
 
           const SizedBox(height: 28),
-        ],
-      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -773,7 +819,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
   Widget _buildError(String message) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         child: AppCard(
           padding: const EdgeInsets.all(24),
           child: Column(

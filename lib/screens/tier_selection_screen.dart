@@ -7,6 +7,7 @@ import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/meal_loading_animation.dart';
+import '../widgets/smooth_motion.dart';
 import 'main_shell.dart';
 import 'notification_screen.dart';
 import 'voting_screen.dart';
@@ -201,16 +202,18 @@ class TierSelectionScreen extends ConsumerWidget {
                     right: -10,
                     bottom: -24,
                     child: IgnorePointer(
-                      child: Image.asset(
-                        'assets/images/mascot_flame.png',
-                        width: 148,
-                        height: 148,
-                        fit: BoxFit.contain,
+                      child: FloatingMascot(
+                        child: Image.asset(
+                          'assets/images/mascot_flame.png',
+                          width: 148,
+                          height: 148,
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -218,39 +221,45 @@ class TierSelectionScreen extends ConsumerWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _navy,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: _navyBorder,
-                                  width: 1.2,
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _navy,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: _navyBorder,
+                                    width: 1.2,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.calendar_today_outlined,
+                                      size: 14,
+                                      color: _periwinkle,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        todayFormatted,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.calendar_today_outlined,
-                                    size: 14,
-                                    color: _periwinkle,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    todayFormatted,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ),
                             ),
+                            const SizedBox(width: 10),
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -261,20 +270,37 @@ class TierSelectionScreen extends ConsumerWidget {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 22),
                         Padding(
-                          padding: const EdgeInsets.only(right: 112),
+                          padding: const EdgeInsets.only(right: 120),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'What will you\ncook for $mealSlot?',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.15,
-                                  letterSpacing: -0.6,
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 220),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeOutCubic,
+                                transitionBuilder: (child, anim) =>
+                                    FadeTransition(
+                                  opacity: anim,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, 0.08),
+                                      end: Offset.zero,
+                                    ).animate(anim),
+                                    child: child,
+                                  ),
+                                ),
+                                child: Text(
+                                  'What will you\ncook for $mealSlot?',
+                                  key: ValueKey<String>(mealSlot),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.15,
+                                    letterSpacing: -0.6,
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 10),
@@ -315,35 +341,37 @@ class TierSelectionScreen extends ConsumerWidget {
 
     return Tooltip(
       message: '$name · Profile',
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: () => ref.read(navIndexProvider.notifier).state = 4,
-          child: Container(
-            width: 44,
-            height: 44,
-            decoration: const BoxDecoration(
-              color: _periwinkle,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: chef != null && initials.isNotEmpty
-                ? Text(
-                    initials,
-                    style: const TextStyle(
+      child: SmoothTapScale(
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => ref.read(navIndexProvider.notifier).state = 4,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: const BoxDecoration(
+                color: _periwinkle,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: chef != null && initials.isNotEmpty
+                  ? Text(
+                      initials,
+                      style: const TextStyle(
+                        color: _navy,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.3,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.person_rounded,
                       color: _navy,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.3,
+                      size: 22,
                     ),
-                  )
-                : const Icon(
-                    Icons.person_rounded,
-                    color: _navy,
-                    size: 22,
-                  ),
+            ),
           ),
         ),
       ),
@@ -363,91 +391,93 @@ class TierSelectionScreen extends ConsumerWidget {
       PlanTier.premium => Icons.workspace_premium_outlined,
     };
 
-    return Material(
-      color: _navy,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          ref.read(selectedTierProvider.notifier).state = tier;
-          Navigator.of(context)
-              .push(
-            MaterialPageRoute(
-              builder: (_) => VotingScreen(initialTier: tier),
-            ),
-          )
-              .then((_) {
-            ref.invalidate(todayAllMealPlansProvider);
-          });
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
+    return SmoothTapScale(
+      child: Material(
+        color: _navy,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            ref.read(selectedTierProvider.notifier).state = tier;
+            Navigator.of(context)
+                .push(
+              MaterialPageRoute(
+                builder: (_) => VotingScreen(initialTier: tier),
+              ),
+            )
+                .then((_) {
+              ref.invalidate(todayAllMealPlansProvider);
+            });
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(iconData, color: _navy, size: 22),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tier.prettyName,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isLocked
+                                ? 'Planned by ${_titleCase(plan.chefName)}'
+                                : 'No meal locked in yet',
+                            style: const TextStyle(
+                              color: _periwinkleMuted,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Icon(
+                      Icons.arrow_forward_rounded,
+                      color: _periwinkle,
+                      size: 20,
+                    ),
+                  ],
+                ),
+                if (isLocked) ...[
+                  const SizedBox(height: 14),
                   Container(
-                    width: 46,
-                    height: 46,
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: Colors.white.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: Icon(iconData, color: _navy, size: 22),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          tier.prettyName,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isLocked
-                              ? 'Planned by ${_titleCase(plan.chefName)}'
-                              : 'No meal locked in yet',
-                          style: const TextStyle(
-                            color: _periwinkleMuted,
-                            fontSize: 12.5,
-                          ),
-                        ),
+                        _dishRow('Main', plan.mainDish),
+                        const SizedBox(height: 8),
+                        _dishRow('Side', plan.sideDishDisplay),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  const Icon(
-                    Icons.arrow_forward_rounded,
-                    color: _periwinkle,
-                    size: 20,
-                  ),
                 ],
-              ),
-              if (isLocked) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    children: [
-                      _dishRow('Main', plan.mainDish),
-                      const SizedBox(height: 8),
-                      _dishRow('Side', plan.sideDishDisplay),
-                    ],
-                  ),
-                ),
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -502,20 +532,34 @@ class TierSelectionScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Text(
-            title,
-            style: const TextStyle(
-              color: _navy,
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            style: const TextStyle(
-              color: _bodySubtext,
-              fontSize: 12.5,
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeOutCubic,
+            child: Align(
+              key: ValueKey<String>('$badgeLabel|$mealSlot|$title'),
+              alignment: Alignment.centerLeft,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: _navy,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: _bodySubtext,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -529,35 +573,40 @@ class TierSelectionScreen extends ConsumerWidget {
     required IconData icon,
     required bool selected,
   }) {
-    return Material(
-      color: selected ? const Color(0xFFF4F5FF) : Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => ref.read(selectedMealSlotProvider.notifier).state = label,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 22),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: selected ? _navy : _navy.withValues(alpha: 0.45),
-              width: selected ? 1.6 : 1.0,
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: _navy, size: 24),
-              const SizedBox(height: 10),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: _navy,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
+    return SmoothTapScale(
+      child: Material(
+        color: selected ? const Color(0xFFF4F5FF) : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () =>
+              ref.read(selectedMealSlotProvider.notifier).state = label,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: selected ? _navy : _navy.withValues(alpha: 0.45),
+                width: selected ? 1.6 : 1.0,
               ),
-            ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: _navy, size: 24),
+                const SizedBox(height: 10),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: _navy,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -617,43 +666,45 @@ class TierSelectionScreen extends ConsumerWidget {
   Widget _buildNotificationBell(BuildContext context, WidgetRef ref) {
     final hasUnread = ref.watch(hasUnreadNotificationsProvider);
 
-    return InkWell(
-      customBorder: const CircleBorder(),
-      onTap: () => NotificationScreen.open(context),
-      child: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: _navy,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: _navyBorder,
-            width: 1.2,
-          ),
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            const Icon(
-              Icons.notifications_none_rounded,
-              color: Colors.white,
-              size: 22,
+    return SmoothTapScale(
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => NotificationScreen.open(context),
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: _navy,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: _navyBorder,
+              width: 1.2,
             ),
-            if (hasUnread)
-              Positioned(
-                top: 9,
-                right: 10,
-                child: Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFFEF4444),
-                    border: Border.all(color: _navy, width: 1.5),
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              const Icon(
+                Icons.notifications_none_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+              if (hasUnread)
+                Positioned(
+                  top: 9,
+                  right: 10,
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFFEF4444),
+                      border: Border.all(color: _navy, width: 1.5),
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

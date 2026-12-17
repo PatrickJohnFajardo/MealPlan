@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../models/dish.dart';
 import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/meal_loading_animation.dart';
+import '../widgets/smooth_motion.dart';
 import 'main_shell.dart';
 import '../widgets/vote_button.dart';
 
@@ -140,61 +142,69 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                     right: -6,
                     bottom: -24,
                     child: IgnorePointer(
-                      child: Image.asset(
-                        'assets/images/mascot_flame.png',
-                        width: 132,
-                        height: 132,
-                        fit: BoxFit.contain,
+                      child: FloatingMascot(
+                        child: Image.asset(
+                          'assets/images/mascot_flame.png',
+                          width: 132,
+                          height: 132,
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: () =>
-                                  ref.read(navIndexProvider.notifier).state = 0,
-                              child: Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: _navy,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.45),
-                                    width: 1.2,
+                            SmoothTapScale(
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: () => ref
+                                    .read(navIndexProvider.notifier)
+                                    .state = 0,
+                                child: Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: _navy,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.45),
+                                      width: 1.2,
+                                    ),
                                   ),
-                                ),
-                                child: const Icon(
-                                  Icons.chevron_left_rounded,
-                                  size: 24,
-                                  color: Colors.white,
+                                  child: const Icon(
+                                    Icons.chevron_left_rounded,
+                                    size: 24,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ),
                             Tooltip(
                               message: 'Add Dish',
-                              child: InkWell(
-                                customBorder: const CircleBorder(),
-                                onTap: () => _openDishDialog(context),
-                                child: Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: const BoxDecoration(
-                                    color: _periwinkle,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: const Icon(
-                                    Icons.add_rounded,
-                                    color: Colors.white,
-                                    size: 24,
+                              child: SmoothTapScale(
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () => _openDishDialog(context),
+                                  child: Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: const BoxDecoration(
+                                      color: _periwinkle,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const Icon(
+                                      Icons.add_rounded,
+                                      color: Colors.white,
+                                      size: 24,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -203,7 +213,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                         ),
                         const SizedBox(height: 20),
                         const Padding(
-                          padding: EdgeInsets.only(right: 110),
+                          padding: EdgeInsets.only(right: 116),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -389,39 +399,41 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     IconData? icon,
     Color? color,
   }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: onSelected,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? _navy : Colors.white,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected ? _navy : _fieldBorder,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: 15,
-                color: selected ? Colors.white : _mutedText,
-              ),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? Colors.white : _navy,
-              ),
+    return SmoothTapScale(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onSelected,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? _navy : Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected ? _navy : _fieldBorder,
             ),
-          ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 15,
+                  color: selected ? Colors.white : _mutedText,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? Colors.white : _navy,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -463,7 +475,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     if (filtered.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 112),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -499,12 +511,83 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     );
   }
 
-  Widget _buildDishCard(Dish dish) {
-    final isMain = dish.isMain;
+  IconData _dishIcon(Dish dish) {
+    final text =
+        '${dish.name} ${dish.family} ${dish.protein} ${dish.cookingStyle}'
+            .toLowerCase();
 
+    if (text.contains('fish') ||
+        text.contains('bangus') ||
+        text.contains('tilapia') ||
+        text.contains('salmon') ||
+        text.contains('tuna') ||
+        text.contains('galunggong') ||
+        text.contains('seafood')) {
+      return LucideIcons.fish;
+    }
+    if (text.contains('shrimp') ||
+        text.contains('prawn') ||
+        text.contains('hipon') ||
+        text.contains('squid') ||
+        text.contains('pusit')) {
+      return LucideIcons.shrimp;
+    }
+    if (text.contains('chicken') ||
+        text.contains('manok') ||
+        text.contains('wings') ||
+        text.contains('inasal')) {
+      return LucideIcons.drumstick;
+    }
+    if (text.contains('beef') ||
+        text.contains('baka') ||
+        text.contains('steak') ||
+        text.contains('pork') ||
+        text.contains('baboy') ||
+        text.contains('liempo') ||
+        text.contains('lechon') ||
+        text.contains('sisig') ||
+        text.contains('tapa') ||
+        text.contains('tocino')) {
+      return LucideIcons.beef;
+    }
+    if (text.contains('burger') || text.contains('sandwich')) {
+      return LucideIcons.sandwich;
+    }
+    if (text.contains('pizza')) {
+      return LucideIcons.pizza;
+    }
+    if (text.contains('egg') || text.contains('itlog') || text.contains('omelet')) {
+      return LucideIcons.eggFried;
+    }
+    if (text.contains('soup') ||
+        text.contains('sinigang') ||
+        text.contains('tinola') ||
+        text.contains('nilaga') ||
+        text.contains('bulalo') ||
+        text.contains('curry') ||
+        text.contains('stew') ||
+        text.contains('kaldereta') ||
+        text.contains('menudo') ||
+        text.contains('kare')) {
+      return LucideIcons.soup;
+    }
+    if (text.contains('salad') ||
+        text.contains('veggie') ||
+        text.contains('vegetable') ||
+        text.contains('sitaw') ||
+        text.contains('kangkong') ||
+        text.contains('pinakbet') ||
+        text.contains('chopsuey') ||
+        text.contains('gulay')) {
+      return LucideIcons.salad;
+    }
+    return dish.isMain ? LucideIcons.utensils : LucideIcons.salad;
+  }
+
+  Widget _buildDishCard(Dish dish) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 10, 16),
       decoration: BoxDecoration(
         color: _navy,
         borderRadius: BorderRadius.circular(20),
@@ -520,7 +603,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
-              isMain ? Icons.dinner_dining_rounded : Icons.rice_bowl_rounded,
+              _dishIcon(dish),
               color: _navy,
               size: 22,
             ),
@@ -746,10 +829,6 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
       ),
     );
   }
-
-  // ---------------------------------------------------------------------------
-  // Add / Edit Dialog
-  // ---------------------------------------------------------------------------
 
   Future<void> _openDishDialog(BuildContext context, {Dish? dish}) async {
     final isEditing = dish != null;
@@ -1216,76 +1295,80 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                         Row(
                           children: [
                             Expanded(
-                              child: TextButton(
-                                style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFF4B506B),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 15),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(999),
+                              child: SmoothTapScale(
+                                child: TextButton(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: const Color(0xFF4B506B),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 15),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
                                   ),
-                                ),
-                                onPressed: () => Navigator.of(ctx).pop(),
-                                child: const Text(
-                                  'Cancel',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
+                                  onPressed: () => Navigator.of(ctx).pop(),
+                                  child: const Text(
+                                    'Cancel',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: FilledButton(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: navy,
-                                  foregroundColor: Colors.white,
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 15),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(999),
+                              child: SmoothTapScale(
+                                child: FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: navy,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 15),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
                                   ),
-                                ),
-                                onPressed: () async {
-                                  final name = nameCtrl.text.trim();
-                                  final family = familyCtrl.text.trim();
-                                  if (name.isEmpty) return;
+                                  onPressed: () async {
+                                    final name = nameCtrl.text.trim();
+                                    final family = familyCtrl.text.trim();
+                                    if (name.isEmpty) return;
 
-                                  final effectiveFamily =
-                                      family.isEmpty ? name : family;
+                                    final effectiveFamily =
+                                        family.isEmpty ? name : family;
 
-                                  final newDish = Dish(
-                                    id: dish?.id ?? '',
-                                    name: name,
-                                    family: effectiveFamily,
-                                    category: category,
-                                    tiers: selectedTiers.toList(),
-                                    protein: proteinCtrl.text.trim(),
-                                    cookingStyle: styleCtrl.text.trim(),
-                                    isActive: isActive,
-                                    isSaucy:
-                                        category.toLowerCase() == 'main' &&
-                                            isSaucy,
-                                  );
+                                    final newDish = Dish(
+                                      id: dish?.id ?? '',
+                                      name: name,
+                                      family: effectiveFamily,
+                                      category: category,
+                                      tiers: selectedTiers.toList(),
+                                      protein: proteinCtrl.text.trim(),
+                                      cookingStyle: styleCtrl.text.trim(),
+                                      isActive: isActive,
+                                      isSaucy:
+                                          category.toLowerCase() == 'main' &&
+                                              isSaucy,
+                                    );
 
-                                  final firestore =
-                                      ref.read(firestoreServiceProvider);
-                                  if (isEditing) {
-                                    await firestore.updateDish(newDish);
-                                  } else {
-                                    await firestore.addDish(newDish);
-                                  }
+                                    final firestore =
+                                        ref.read(firestoreServiceProvider);
+                                    if (isEditing) {
+                                      await firestore.updateDish(newDish);
+                                    } else {
+                                      await firestore.addDish(newDish);
+                                    }
 
-                                  if (ctx.mounted) {
-                                    Navigator.of(ctx).pop();
-                                  }
-                                },
-                                child: Text(
-                                  isEditing ? 'Save Changes' : 'Add Dish',
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
+                                    if (ctx.mounted) {
+                                      Navigator.of(ctx).pop();
+                                    }
+                                  },
+                                  child: Text(
+                                    isEditing ? 'Save Changes' : 'Add Dish',
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ),

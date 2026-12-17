@@ -163,6 +163,7 @@ class NotificationScreen extends ConsumerWidget {
                                 child: Center(
                                   child: Text(
                                     'Older meal plans beyond 24 hours are archived in History',
+                                    textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: _periwinkleMuted,
                                       fontSize: 12,
@@ -247,15 +248,19 @@ class NotificationScreen extends ConsumerWidget {
                                                 ),
                                               ),
                                               const SizedBox(width: 8),
-                                              const Text(
-                                                'Meal Locked',
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 14.5,
-                                                  fontWeight: FontWeight.w700,
+                                              const Expanded(
+                                                child: Text(
+                                                  'Meal Locked',
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
                                                 ),
                                               ),
-                                              const Spacer(),
+                                              const SizedBox(width: 8),
                                               Text(
                                                 relativeTime,
                                                 style: const TextStyle(
@@ -320,12 +325,17 @@ class NotificationScreen extends ConsumerWidget {
                                                   color: _periwinkle,
                                                 ),
                                                 const SizedBox(width: 7),
-                                                Text(
-                                                  '$dateStr at $timeStr',
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w600,
+                                                Flexible(
+                                                  child: Text(
+                                                    '$dateStr at $timeStr',
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
                                                   ),
                                                 ),
                                               ],

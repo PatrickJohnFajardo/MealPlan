@@ -6,6 +6,7 @@ import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/meal_loading_animation.dart';
+import '../widgets/smooth_motion.dart';
 import 'main_shell.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
@@ -129,44 +130,48 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     right: -6,
                     bottom: -24,
                     child: IgnorePointer(
-                      child: Image.asset(
-                        'assets/images/mascot_flame.png',
-                        width: 132,
-                        height: 132,
-                        fit: BoxFit.contain,
+                      child: FloatingMascot(
+                        child: Image.asset(
+                          'assets/images/mascot_flame.png',
+                          width: 132,
+                          height: 132,
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () =>
-                              ref.read(navIndexProvider.notifier).state = 0,
-                          child: Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: _navy,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.45),
-                                width: 1.2,
+                        SmoothTapScale(
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () =>
+                                ref.read(navIndexProvider.notifier).state = 0,
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: _navy,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.45),
+                                  width: 1.2,
+                                ),
                               ),
-                            ),
-                            child: const Icon(
-                              Icons.chevron_left_rounded,
-                              size: 24,
-                              color: Colors.white,
+                              child: const Icon(
+                                Icons.chevron_left_rounded,
+                                size: 24,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ),
                         const SizedBox(height: 20),
                         const Padding(
-                          padding: EdgeInsets.only(right: 112),
+                          padding: EdgeInsets.only(right: 116),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -212,39 +217,41 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       null => null,
     };
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: () => setState(() => _selectedTier = tier),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? _navy : Colors.white,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: isSelected ? _navy : _fieldBorder,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: 15,
-                color: isSelected ? Colors.white : _mutedText,
-              ),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                color: isSelected ? Colors.white : _navy,
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-              ),
+    return SmoothTapScale(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () => setState(() => _selectedTier = tier),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected ? _navy : Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isSelected ? _navy : _fieldBorder,
             ),
-          ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 15,
+                  color: isSelected ? Colors.white : _mutedText,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: isSelected ? Colors.white : _navy,
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -256,8 +263,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   ) {
     if (plans.isEmpty) {
       return Center(
-        child: Container(
-          padding: const EdgeInsets.all(28),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 112),
+          child: Container(
+            padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(20),
@@ -293,6 +302,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ),
             ],
           ),
+        ),
         ),
       );
     }
@@ -340,7 +350,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           plan.tier.prettyName,
@@ -350,7 +363,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 3),
@@ -382,20 +394,22 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ),
               Tooltip(
                 message: 'Delete to allow reroll',
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => _confirmDelete(context, plan),
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(
-                      color: _deleteRed,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: Colors.white,
-                      size: 20,
+                child: SmoothTapScale(
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => _confirmDelete(context, plan),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                        color: _deleteRed,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
                     ),
                   ),
                 ),

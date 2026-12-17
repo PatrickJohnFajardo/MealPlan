@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'smooth_motion.dart';
 
 /// Floating 5-icon pill bottom navigation bar:
 /// Home (0) | Calendar (5) | Add (+) (2) | Dishes (1) | History (3).
@@ -61,23 +62,47 @@ class AppBottomNav extends StatelessWidget {
     final selected = currentIndex == index;
     return Tooltip(
       message: tooltip,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: () => onTap(index),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: selected ? _periwinkle : Colors.transparent,
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: Icon(
-            icon,
-            color: selected ? Colors.white : _iconInactive,
-            size: 24,
+      child: SmoothTapScale(
+        pressedScale: 0.92,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => onTap(index),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                AnimatedScale(
+                  scale: selected ? 1.0 : 0.55,
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutBack,
+                  child: AnimatedOpacity(
+                    opacity: selected ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: const BoxDecoration(
+                        color: _periwinkle,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ),
+                AnimatedScale(
+                  scale: selected ? 1.08 : 1.0,
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutBack,
+                  child: Icon(
+                    icon,
+                    color: selected ? Colors.white : _iconInactive,
+                    size: 24,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

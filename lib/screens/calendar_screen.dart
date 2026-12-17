@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../widgets/smooth_motion.dart';
 
 enum CalendarShift { none, fullTime, halfDay }
 
@@ -100,7 +101,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 48, 20, 112),
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 112),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -169,12 +170,29 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                 icon: Icons.chevron_left_rounded,
                                 onTap: () => _changeMonth(-1),
                               ),
-                              Text(
-                                monthLabel,
-                                style: const TextStyle(
-                                  color: _navy,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 220),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeOutCubic,
+                                transitionBuilder: (child, anim) =>
+                                    FadeTransition(
+                                  opacity: anim,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, 0.14),
+                                      end: Offset.zero,
+                                    ).animate(anim),
+                                    child: child,
+                                  ),
+                                ),
+                                child: Text(
+                                  monthLabel,
+                                  key: ValueKey<String>(monthLabel),
+                                  style: const TextStyle(
+                                    color: _navy,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                               _monthNavButton(
@@ -254,38 +272,50 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                 CalendarShift.none => null,
                               };
 
-                              return Material(
-                                color: Colors.transparent,
-                                borderRadius: BorderRadius.circular(10),
-                                child: InkWell(
+                              return SmoothTapScale(
+                                pressedScale: 0.92,
+                                child: Material(
+                                  color: Colors.transparent,
                                   borderRadius: BorderRadius.circular(10),
-                                  onTap: () => _cycleShift(date),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        '${date.day}',
-                                        style: const TextStyle(
-                                          color: _navy,
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w600,
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: () => _cycleShift(date),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          '${date.day}',
+                                          style: const TextStyle(
+                                            color: _navy,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      SizedBox(
-                                        height: 6,
-                                        child: dotColor != null
-                                            ? Container(
-                                                width: 6,
-                                                height: 6,
-                                                decoration: BoxDecoration(
-                                                  color: dotColor,
-                                                  shape: BoxShape.circle,
-                                                ),
-                                              )
-                                            : null,
-                                      ),
-                                    ],
+                                        const SizedBox(height: 3),
+                                        SizedBox(
+                                          height: 6,
+                                          child: AnimatedScale(
+                                            scale: dotColor != null ? 1.0 : 0.0,
+                                            duration: const Duration(
+                                                milliseconds: 200),
+                                            curve: Curves.easeOutBack,
+                                            child: AnimatedContainer(
+                                              duration: const Duration(
+                                                  milliseconds: 180),
+                                              curve: Curves.easeOutCubic,
+                                              width: 6,
+                                              height: 6,
+                                              decoration: BoxDecoration(
+                                                color: dotColor ??
+                                                    Colors.transparent,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               );
@@ -330,23 +360,25 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required IconData icon,
     required VoidCallback onTap,
   }) {
-    return Material(
-      color: _adjacentBg,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: Colors.grey.withValues(alpha: 0.28),
-              width: 1,
+    return SmoothTapScale(
+      child: Material(
+        color: _adjacentBg,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.grey.withValues(alpha: 0.28),
+                width: 1,
+              ),
             ),
+            child: Icon(icon, color: _navy, size: 22),
           ),
-          child: Icon(icon, color: _navy, size: 22),
         ),
       ),
     );

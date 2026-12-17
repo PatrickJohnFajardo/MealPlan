@@ -6,6 +6,7 @@ import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../services/time_in_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/smooth_motion.dart';
 import '../widgets/vote_button.dart';
 import 'chef_login_screen.dart';
 import 'main_shell.dart';
@@ -43,33 +44,41 @@ class ProfileScreen extends ConsumerWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: (constraints.maxHeight - 36).clamp(0.0, double.infinity),
+                  ),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                   // Top bar: circular back button + centered Profile title
                   Row(
                     children: [
-                      InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () =>
-                            ref.read(navIndexProvider.notifier).state = 0,
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: _navy,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: _navyBorder,
-                              width: 1.2,
+                      SmoothTapScale(
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () =>
+                              ref.read(navIndexProvider.notifier).state = 0,
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: _navy,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: _navyBorder,
+                                width: 1.2,
+                              ),
                             ),
-                          ),
-                          child: const Icon(
-                            Icons.arrow_back_rounded,
-                            size: 20,
-                            color: Colors.white,
+                            child: const Icon(
+                              Icons.arrow_back_rounded,
+                              size: 20,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),
@@ -125,6 +134,7 @@ class ProfileScreen extends ConsumerWidget {
                         Expanded(
                           child: Text(
                             name,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 16,
@@ -132,6 +142,7 @@ class ProfileScreen extends ConsumerWidget {
                             ),
                           ),
                         ),
+                        const SizedBox(width: 10),
                         const _DishFamilyDropdown(),
                       ],
                     ),
@@ -243,61 +254,64 @@ class ProfileScreen extends ConsumerWidget {
 
                   if (isAdmin) ...[
                     const SizedBox(height: 14),
-                    Material(
-                      color: _cardNavy,
-                      borderRadius: BorderRadius.circular(20),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => _openManageChefsSheet(context),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 16,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: _indigo.withValues(alpha: 0.25),
-                                  borderRadius: BorderRadius.circular(12),
+                    SmoothTapScale(
+                      child: Material(
+                        color: _cardNavy,
+                        borderRadius: BorderRadius.circular(20),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => _openManageChefsSheet(context),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 16,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: _indigo.withValues(alpha: 0.25),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.group_rounded,
+                                    color: _periwinkle,
+                                    size: 21,
+                                  ),
                                 ),
-                                child: const Icon(
-                                  Icons.group_rounded,
-                                  color: _periwinkle,
-                                  size: 21,
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              const Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Manage Chefs',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
+                                const SizedBox(width: 14),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Manage Chefs',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
-                                    ),
-                                    SizedBox(height: 2),
-                                    Text(
-                                      'Add, edit, or deactivate chef accounts',
-                                      style: TextStyle(
-                                        color: _periwinkleMuted,
-                                        fontSize: 12,
+                                      SizedBox(height: 2),
+                                      Text(
+                                        'Add, edit, or deactivate chef accounts',
+                                        style: TextStyle(
+                                          color: _periwinkleMuted,
+                                          fontSize: 12,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const Icon(
-                                Icons.chevron_right_rounded,
-                                color: _periwinkleMuted,
-                              ),
-                            ],
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: _periwinkleMuted,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -305,52 +319,55 @@ class ProfileScreen extends ConsumerWidget {
                   ],
 
                   const Spacer(),
+                  const SizedBox(height: 20),
 
                   // Bottom Log out button
-                  Material(
-                    color: _cardNavy,
-                    borderRadius: BorderRadius.circular(18),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () async {
-                        await ref.read(sessionServiceProvider).clearSession();
-                        ref.read(activeChefProvider.notifier).state = null;
-                        ref.read(navIndexProvider.notifier).state = 0;
-                        if (context.mounted) {
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute(
-                              builder: (_) => const ChefLoginScreen(),
-                            ),
-                          );
-                        }
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: _navyBorder.withValues(alpha: 0.65),
-                            width: 1.1,
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.logout_rounded,
-                              color: _periwinkle,
-                              size: 20,
-                            ),
-                            SizedBox(width: 10),
-                            Text(
-                              'Log out',
-                              style: TextStyle(
-                                color: _periwinkle,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
+                  SmoothTapScale(
+                    child: Material(
+                      color: _cardNavy,
+                      borderRadius: BorderRadius.circular(18),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () async {
+                          await ref.read(sessionServiceProvider).clearSession();
+                          ref.read(activeChefProvider.notifier).state = null;
+                          ref.read(navIndexProvider.notifier).state = 0;
+                          if (context.mounted) {
+                            Navigator.of(context).pushReplacement(
+                              MaterialPageRoute(
+                                builder: (_) => const ChefLoginScreen(),
                               ),
+                            );
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: _navyBorder.withValues(alpha: 0.65),
+                              width: 1.1,
                             ),
-                          ],
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.logout_rounded,
+                                color: _periwinkle,
+                                size: 20,
+                              ),
+                              SizedBox(width: 10),
+                              Text(
+                                'Log out',
+                                style: TextStyle(
+                                  color: _periwinkle,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -358,6 +375,9 @@ class ProfileScreen extends ConsumerWidget {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
           ),
         ),
       ),
@@ -983,81 +1003,84 @@ class _TimeInCardState extends State<_TimeInCard> {
   @override
   Widget build(BuildContext context) {
     final timedIn = _todayTimeIn != null;
-    return InkWell(
-      onTap: timedIn || _loading ? null : _handleTimeIn,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: (timedIn ? const Color(0xFF10B981) : Colors.red)
-                    .withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(12),
+    return SmoothTapScale(
+      enabled: !timedIn && !_loading,
+      child: InkWell(
+        onTap: timedIn || _loading ? null : _handleTimeIn,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: (timedIn ? const Color(0xFF10B981) : Colors.red)
+                      .withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  timedIn
+                      ? Icons.check_circle_outline_rounded
+                      : Icons.cancel_outlined,
+                  color: timedIn ? const Color(0xFF22C55E) : Colors.redAccent,
+                  size: 22,
+                ),
               ),
-              child: Icon(
-                timedIn
-                    ? Icons.check_circle_outline_rounded
-                    : Icons.cancel_outlined,
-                color: timedIn ? const Color(0xFF22C55E) : Colors.redAccent,
-                size: 22,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Daily Time In',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      timedIn
+                          ? 'Timed in today at $_todayTimeIn'
+                          : 'Tap to record your Time In to Google Sheets',
+                      style: const TextStyle(
+                        color: Color(0xFF8E95B8),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Daily Time In',
+              if (_loading)
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Color(0xFF7C8BFF),
+                  ),
+                )
+              else if (!timedIn)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF463FD6),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text(
+                    'Time In',
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    timedIn
-                        ? 'Timed in today at $_todayTimeIn'
-                        : 'Tap to record your Time In to Google Sheets',
-                    style: const TextStyle(
-                      color: Color(0xFF8E95B8),
                       fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ],
-              ),
-            ),
-            if (_loading)
-              const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Color(0xFF7C8BFF),
                 ),
-              )
-            else if (!timedIn)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF463FD6),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  'Time In',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
