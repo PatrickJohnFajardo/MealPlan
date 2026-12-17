@@ -126,6 +126,7 @@ class _MainShellState extends ConsumerState<MainShell> {
           ? null
           : AppBottomNav(
               currentIndex: index,
+              isUserMode: isUserMode,
               onTap: (i) {
                 if (i == 0 || i == 1 || i == 3 || i == 4 || i == 5) {
                   ref.read(navIndexProvider.notifier).state = i;

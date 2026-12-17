@@ -1426,6 +1426,7 @@ class FirestoreService {
     required String requesterId,
     required String requesterName,
     String householdId = 'dish_family',
+    bool isChefPick = false,
     int maxRequestsPerUser = 2,
   }) async {
     final cleanedName = dishName.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -1493,6 +1494,7 @@ class FirestoreService {
       requestedByName: requesterName,
       notes: notes.trim(),
       voteCount: 0,
+      isChefPick: isChefPick,
       createdAt: DateTime.now(),
     );
     await newDoc.set(newOption.toFirestore());

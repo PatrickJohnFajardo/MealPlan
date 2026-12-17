@@ -5,10 +5,11 @@ import '../models/meal_slot.dart';
 import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/smooth_motion.dart';
 
-/// Opens the CHOMP "Request a Dish" modal bottom sheet so a user (or chef)
-/// can pick a dish from the Chef's menu or type any free-text craving straight
-/// onto the public poll for `{today}_{mealSlot}_{tier}`.
+/// Opens the CHOMP "Request a Dish" white modal bottom sheet (matching Jher's
+/// Add Dish modal design) so a user can pick from the Chef's menu or type any
+/// free-text craving straight onto the public poll.
 Future<bool?> showRequestFoodSheet(
   BuildContext context, {
   PlanTier? initialTier,
@@ -39,6 +40,12 @@ class _RequestFoodSheet extends ConsumerStatefulWidget {
 }
 
 class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
+  static const _navy = Color(0xFF181A33);
+  static const _periwinkle = Color(0xFF7C8BFF);
+  static const _subtleBg = Color(0xFFF2F3F8);
+  static const _borderColor = Color(0xFFDCE0EE);
+  static const _mutedText = Color(0xFF6E738E);
+
   final TextEditingController _dishController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
 
@@ -61,6 +68,29 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
     _dishController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  InputDecoration _lightInput(String hint, {Widget? prefixIcon}) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: _mutedText, fontSize: 14),
+      prefixIcon: prefixIcon,
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _borderColor),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _borderColor),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _navy, width: 1.5),
+      ),
+    );
   }
 
   Future<void> _submit({Dish? catalogDish}) async {
@@ -89,6 +119,7 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
         requesterId: account.id,
         requesterName: account.name,
         householdId: account.householdId,
+        isChefPick: ref.read(effectiveViewModeProvider) == AppViewMode.chef,
       );
 
       if (!mounted) return;
@@ -108,7 +139,7 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
-          backgroundColor: AppColors.midFlame,
+          backgroundColor: _navy,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -143,11 +174,10 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
     final query = _dishController.text.trim().toLowerCase();
 
     return Container(
-      padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
+      padding: EdgeInsets.fromLTRB(22, 14, 22, 22 + bottomInset),
       decoration: const BoxDecoration(
-        color: AppColors.surface,
+        color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: SafeArea(
         top: false,
@@ -161,7 +191,7 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                   width: 44,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.topFlame.withValues(alpha: 0.4),
+                    color: _borderColor,
                     borderRadius: BorderRadius.circular(99),
                   ),
                 ),
@@ -170,7 +200,7 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
               const Text(
                 'Request a Dish',
                 style: TextStyle(
-                  color: AppColors.textPrimary,
+                  color: _navy,
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.4,
@@ -180,83 +210,83 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
               const Text(
                 'Pick from the chef\'s menu or type any craving — it goes straight to the public poll.',
                 style: TextStyle(
-                  color: AppColors.textSecondary,
+                  color: _mutedText,
                   fontSize: 13,
                 ),
               ),
               const SizedBox(height: 16),
 
-              // Slot & Tier chips
-              Row(
-                children: [
-                  for (final slot in MealSlot.values) ...[
-                    Expanded(
-                      child: _ChoicePill(
-                        label: slot.displayName,
-                        selected: _selectedSlot == slot,
-                        onTap: () => setState(() => _selectedSlot = slot),
+              // Slot pill toggle (matching Jher's Course Category toggle)
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: _subtleBg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  children: [
+                    for (final slot in MealSlot.values)
+                      Expanded(
+                        child: _ChoicePill(
+                          label: slot.displayName,
+                          selected: _selectedSlot == slot,
+                          onTap: () => setState(() => _selectedSlot = slot),
+                        ),
                       ),
-                    ),
-                    if (slot != MealSlot.values.last) const SizedBox(width: 8),
                   ],
-                ],
+                ),
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  for (final tier in const [
-                    PlanTier.fastFood,
-                    PlanTier.standard,
-                    PlanTier.premium,
-                  ]) ...[
-                    Expanded(
-                      child: _ChoicePill(
-                        label: tier.prettyName,
-                        selected: _selectedTier == tier,
-                        onTap: () => setState(() {
-                          _selectedTier = tier;
-                          _selectedCatalogDish = null;
-                        }),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: _subtleBg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  children: [
+                    for (final tier in const [
+                      PlanTier.fastFood,
+                      PlanTier.standard,
+                      PlanTier.premium,
+                    ])
+                      Expanded(
+                        child: _ChoicePill(
+                          label: tier.prettyName,
+                          selected: _selectedTier == tier,
+                          onTap: () => setState(() {
+                            _selectedTier = tier;
+                            _selectedCatalogDish = null;
+                          }),
+                        ),
                       ),
-                    ),
-                    if (tier != PlanTier.premium) const SizedBox(width: 8),
                   ],
-                ],
+                ),
               ),
 
               const SizedBox(height: 16),
 
-              // Search / Free-text dish input
+              const Text(
+                'Dish Name *',
+                style: TextStyle(
+                  color: _navy,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
               TextField(
                 controller: _dishController,
                 onChanged: (_) => setState(() {
                   _selectedCatalogDish = null;
                   _error = null;
                 }),
-                style: const TextStyle(color: AppColors.textPrimary),
-                decoration: InputDecoration(
-                  hintText: 'Search menu or type any dish (e.g. Sinigang)',
-                  hintStyle: const TextStyle(color: AppColors.textSecondary),
+                style: const TextStyle(color: _navy, fontSize: 14.5),
+                decoration: _lightInput(
+                  'Search menu or type any dish (e.g. Sinigang)',
                   prefixIcon: const Icon(
                     Icons.search_rounded,
-                    color: AppColors.topFlame,
-                  ),
-                  filled: true,
-                  fillColor: AppColors.background,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(
-                      color: AppColors.topFlame,
-                      width: 1.5,
-                    ),
+                    color: _periwinkle,
                   ),
                 ),
               ),
@@ -285,7 +315,7 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                       const Text(
                         'From Chef\'s Menu',
                         style: TextStyle(
-                          color: AppColors.textMuted,
+                          color: _mutedText,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -301,20 +331,14 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                             label: Text(
                               dish.name,
                               style: TextStyle(
-                                color: isSelected
-                                    ? Colors.white
-                                    : AppColors.textPrimary,
+                                color: isSelected ? Colors.white : _navy,
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            backgroundColor: isSelected
-                                ? AppColors.midFlame
-                                : AppColors.background,
+                            backgroundColor: isSelected ? _navy : _subtleBg,
                             side: BorderSide(
-                              color: isSelected
-                                  ? AppColors.topFlame
-                                  : AppColors.border,
+                              color: isSelected ? _navy : _borderColor,
                             ),
                             onPressed: () {
                               setState(() {
@@ -332,33 +356,24 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                 },
                 loading: () => const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
-                  child: LinearProgressIndicator(color: AppColors.topFlame),
+                  child: LinearProgressIndicator(color: _periwinkle),
                 ),
                 error: (_, __) => const SizedBox.shrink(),
               ),
 
-              // Optional notes
+              const Text(
+                'Note (optional)',
+                style: TextStyle(
+                  color: _navy,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
               TextField(
                 controller: _notesController,
-                style: const TextStyle(color: AppColors.textPrimary),
-                decoration: InputDecoration(
-                  hintText: 'Optional note (e.g. extra sabaw, less spicy)',
-                  hintStyle: const TextStyle(color: AppColors.textSecondary),
-                  filled: true,
-                  fillColor: AppColors.background,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: AppColors.topFlame),
-                  ),
-                ),
+                style: const TextStyle(color: _navy, fontSize: 14),
+                decoration: _lightInput('e.g. extra sabaw, less spicy'),
               ),
 
               if (_error != null) ...[
@@ -373,22 +388,18 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                 ),
               ],
 
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
 
-              SizedBox(
-                height: 52,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: AppGradients.flameHorizontal,
-                    borderRadius: BorderRadius.circular(26),
-                  ),
-                  child: ElevatedButton(
+              SmoothTapScale(
+                child: SizedBox(
+                  height: 52,
+                  child: FilledButton(
                     onPressed: _submitting ? null : () => _submit(),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      shadowColor: Colors.transparent,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _navy,
+                      foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                     ),
                     child: _submitting
@@ -406,8 +417,7 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                                 ? 'Add "${_dishController.text.trim()}" to Poll'
                                 : 'Submit to Public Poll',
                             style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15.5,
+                              fontSize: 15,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -423,6 +433,9 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
 }
 
 class _ChoicePill extends StatelessWidget {
+  static const _navy = Color(0xFF181A33);
+  static const _mutedText = Color(0xFF6E738E);
+
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -441,19 +454,16 @@ class _ChoicePill extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
         decoration: BoxDecoration(
-          color: selected ? AppColors.midFlame : AppColors.background,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? AppColors.topFlame : AppColors.border,
-          ),
+          color: selected ? _navy : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
         ),
         alignment: Alignment.center,
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : AppColors.textSecondary,
+            color: selected ? Colors.white : _mutedText,
             fontSize: 12.5,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
           ),
         ),
       ),

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/meal_plan.dart';
 import '../models/meal_slot.dart';
 import '../models/plan_tier.dart';
+import '../models/voting_session.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart' as app_providers;
 import '../providers/providers.dart' hide selectedMealSlotProvider;
@@ -31,14 +32,16 @@ class TierSelectionScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final plansAsync = ref.watch(todayAllMealPlansProvider);
     final mealSlot = ref.watch(selectedMealSlotProvider);
-    final todayFormatted = DateFormat('EEEE, MMM d, y').format(DateTime.now());
+    final viewMode = ref.watch(effectiveViewModeProvider);
+    final isUserMode = viewMode == AppViewMode.user;
+    final todayFormatted = DateFormat('EEE, MMM d, y').format(DateTime.now());
 
     return Scaffold(
       backgroundColor: Colors.white,
       body: Column(
         children: [
           // Deep navy curved header
-          _buildHeader(context, ref, todayFormatted, mealSlot),
+          _buildHeader(context, ref, todayFormatted, mealSlot, isUserMode),
 
           // Scrollable white body
           Expanded(
@@ -186,6 +189,7 @@ class TierSelectionScreen extends ConsumerWidget {
     WidgetRef ref,
     String todayFormatted,
     String mealSlot,
+    bool isUserMode,
   ) {
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
@@ -292,8 +296,10 @@ class TierSelectionScreen extends ConsumerWidget {
                                   ),
                                 ),
                                 child: Text(
-                                  'What will you\ncook for $mealSlot?',
-                                  key: ValueKey<String>(mealSlot),
+                                  isUserMode
+                                      ? 'Vote for $mealSlot!'
+                                      : 'What will you\ncook for $mealSlot?',
+                                  key: ValueKey<String>('$isUserMode|$mealSlot'),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 28,
@@ -304,9 +310,11 @@ class TierSelectionScreen extends ConsumerWidget {
                                 ),
                               ),
                               const SizedBox(height: 10),
-                              const Text(
-                                'Track your active kitchen request or\nswitch meal slots below.',
-                                style: TextStyle(
+                              Text(
+                                isUserMode
+                                    ? 'Vote or request a dish before ${mealSlot == 'Lunch' ? '10:30 AM' : '4:00 PM'}'
+                                    : 'Track your active kitchen request or\nswitch meal slots below.',
+                                style: const TextStyle(
                                   color: _periwinkleMuted,
                                   fontSize: 12.5,
                                   height: 1.4,
@@ -385,6 +393,36 @@ class TierSelectionScreen extends ConsumerWidget {
     required MealPlan? plan,
   }) {
     final isLocked = plan != null;
+    final isUserMode =
+        ref.watch(effectiveViewModeProvider) == AppViewMode.user;
+    final slotStr = ref.watch(selectedMealSlotProvider);
+    final slotEnum = slotStr == 'Dinner' ? MealSlot.dinner : MealSlot.lunch;
+    final firestore = ref.watch(firestoreServiceProvider);
+    final sessionId = VotingSession.buildSessionId(
+      date: firestore.todayString,
+      mealSlot: slotEnum,
+      tier: tier,
+    );
+    final pollOptions =
+        ref.watch(pollOptionsStreamProvider(sessionId)).valueOrNull ?? const [];
+    final activeOptions = pollOptions.where((o) => o.isActive).toList();
+    final totalVotes =
+        activeOptions.fold<int>(0, (sum, o) => sum + o.voteCount);
+
+    final String subtitleText;
+    if (isLocked) {
+      subtitleText = 'Winner: ${plan.mainDish}';
+    } else if (activeOptions.isNotEmpty) {
+      final dishWord = activeOptions.length == 1 ? 'dish' : 'dishes';
+      final voteWord = totalVotes == 1 ? 'vote' : 'votes';
+      subtitleText =
+          '${activeOptions.length} $dishWord • $totalVotes $voteWord\nLeading: ${activeOptions.first.dishName}';
+    } else {
+      subtitleText = isUserMode
+          ? 'No requests yet • Tap to nominate'
+          : 'No meal locked in yet';
+    }
+
     final IconData iconData = switch (tier) {
       PlanTier.fastFood => Icons.fastfood_outlined,
       PlanTier.standard => Icons.restaurant_rounded,
@@ -443,23 +481,59 @@ class TierSelectionScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            isLocked
-                                ? 'Planned by ${_titleCase(plan.chefName)}'
-                                : 'No meal locked in yet',
-                            style: const TextStyle(
-                              color: _periwinkleMuted,
-                              fontSize: 12.5,
+                            subtitleText,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: isLocked
+                                  ? AppColors.success
+                                  : _periwinkleMuted,
+                              fontSize: 12,
+                              height: 1.35,
+                              fontWeight:
+                                  isLocked ? FontWeight.w600 : FontWeight.w500,
                             ),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 10),
-                    const Icon(
-                      Icons.arrow_forward_rounded,
-                      color: _periwinkle,
-                      size: 20,
-                    ),
+                    if (isUserMode && !isLocked)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _periwinkle,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Vote',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            SizedBox(width: 4),
+                            Icon(
+                              Icons.arrow_forward_rounded,
+                              color: Colors.white,
+                              size: 14,
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      const Icon(
+                        Icons.arrow_forward_rounded,
+                        color: _periwinkle,
+                        size: 20,
+                      ),
                   ],
                 ),
                 if (isLocked) ...[
@@ -582,8 +656,11 @@ class TierSelectionScreen extends ConsumerWidget {
         borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () =>
-              ref.read(selectedMealSlotProvider.notifier).state = label,
+          onTap: () {
+            ref.read(selectedMealSlotProvider.notifier).state = label;
+            ref.read(app_providers.selectedMealSlotProvider.notifier).state =
+                label == 'Dinner' ? MealSlot.dinner : MealSlot.lunch;
+          },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,

@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 import 'smooth_motion.dart';
 
-/// Floating 5-icon pill bottom navigation bar:
-/// Home (0) | Calendar (5) | Add (+) (2) | Dishes (1) | History (3).
+/// Floating 5-icon pill bottom navigation bar.
+///
+/// Chef mode: Home (0) | Calendar (5) | Add (+) (2) | Dishes (1) | History (3).
+/// User mode: Home (0) | Poll (1) | Request (+) (2) | History (3) | Profile (4).
 class AppBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
+  final bool isUserMode;
 
   const AppBottomNav({
     super.key,
     required this.currentIndex,
     required this.onTap,
+    this.isUserMode = false,
   });
 
   static const _navy = Color(0xFF181A33);
@@ -43,13 +47,23 @@ class AppBottomNav extends StatelessWidget {
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _navItem(0, Icons.home_outlined, 'Home'),
-                  _navItem(5, Icons.calendar_today_outlined, 'Calendar'),
-                  _navItem(2, Icons.add_circle_outline_rounded, 'Add Dish'),
-                  _navItem(1, Icons.room_service_outlined, 'Dishes'),
-                  _navItem(3, Icons.history_rounded, 'History'),
-                ],
+                children: isUserMode
+                    ? [
+                        _navItem(0, Icons.home_outlined, 'Home'),
+                        _navItem(1, Icons.how_to_vote_outlined, 'Public Poll'),
+                        _navItem(
+                            2, Icons.add_circle_outline_rounded, 'Request Food'),
+                        _navItem(3, Icons.history_rounded, 'History'),
+                        _navItem(4, Icons.person_outline_rounded, 'Profile'),
+                      ]
+                    : [
+                        _navItem(0, Icons.home_outlined, 'Home'),
+                        _navItem(5, Icons.calendar_today_outlined, 'Calendar'),
+                        _navItem(
+                            2, Icons.add_circle_outline_rounded, 'Add Dish'),
+                        _navItem(1, Icons.room_service_outlined, 'Dishes'),
+                        _navItem(3, Icons.history_rounded, 'History'),
+                      ],
               ),
             ),
           ),

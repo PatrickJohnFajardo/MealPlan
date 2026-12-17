@@ -14,6 +14,7 @@ class PollOption {
   final String requestedByName;
   final String notes;
   final int voteCount;
+  final bool isChefPick;
   final bool isRemovedByChef;
   final String? removedReason;
   final DateTime createdAt;
@@ -27,6 +28,7 @@ class PollOption {
     required this.requestedByName,
     this.notes = '',
     this.voteCount = 0,
+    this.isChefPick = false,
     this.isRemovedByChef = false,
     this.removedReason,
     required this.createdAt,
@@ -49,6 +51,7 @@ class PollOption {
     String? requestedByName,
     String? notes,
     int? voteCount,
+    bool? isChefPick,
     bool? isRemovedByChef,
     String? removedReason,
     DateTime? createdAt,
@@ -63,6 +66,7 @@ class PollOption {
       requestedByName: requestedByName ?? this.requestedByName,
       notes: notes ?? this.notes,
       voteCount: voteCount ?? this.voteCount,
+      isChefPick: isChefPick ?? this.isChefPick,
       isRemovedByChef: isRemovedByChef ?? this.isRemovedByChef,
       removedReason: removedReason ?? this.removedReason,
       createdAt: createdAt ?? this.createdAt,
@@ -79,6 +83,7 @@ class PollOption {
       'requestedByName': requestedByName,
       'notes': notes,
       'voteCount': voteCount,
+      'isChefPick': isChefPick,
       'isRemovedByChef': isRemovedByChef,
       if (removedReason != null && removedReason!.isNotEmpty)
         'removedReason': removedReason,
@@ -104,6 +109,7 @@ class PollOption {
       requestedByName: (data['requestedByName'] as String?) ?? 'User',
       notes: (data['notes'] as String?) ?? '',
       voteCount: (data['voteCount'] as num?)?.toInt() ?? 0,
+      isChefPick: data['isChefPick'] as bool? ?? false,
       isRemovedByChef: data['isRemovedByChef'] as bool? ?? false,
       removedReason: data['removedReason'] as String?,
       createdAt: parseDate(data['createdAt']),

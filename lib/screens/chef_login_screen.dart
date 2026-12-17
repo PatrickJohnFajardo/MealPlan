@@ -97,15 +97,24 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
     final firestore = ref.read(firestoreServiceProvider);
     ChefAccount? existing = await firestore.getChefById(user.uid);
 
-    final chef = existing ??
-        ChefAccount(
-          id: user.uid,
-          name: displayName,
-          phone: user.phoneNumber ?? '',
-          pin: '',
-          isAdmin: false,
-          isActive: true,
-        );
+    late final ChefAccount chef;
+    if (existing != null) {
+      chef = existing;
+    } else {
+      chef = ChefAccount(
+        id: user.uid,
+        name: displayName,
+        phone: user.phoneNumber ?? '',
+        pin: '',
+        isAdmin: false,
+        isActive: true,
+        role: 'voter',
+        firebaseUid: user.uid,
+      );
+      try {
+        await firestore.saveChef(chef);
+      } catch (_) {}
+    }
 
     final inactiveError = chef.validateLoginEligibility();
     if (inactiveError != null) {
@@ -121,8 +130,331 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
 
     if (!mounted) return;
     setState(() => _isSigningIn = false);
-    ref.read(clockInCompletedProvider.notifier).state = false;
+    ref.read(activeViewModeProvider.notifier).state =
+        chef.isChefOrAdmin ? AppViewMode.chef : AppViewMode.user;
+    ref.read(clockInCompletedProvider.notifier).state = chef.isVoter;
     ref.read(activeChefProvider.notifier).state = chef;
+  }
+
+  Future<void> _showPhoneAuthSheet() async {
+    bool isSignUp = true;
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final pinCtrl = TextEditingController();
+    bool busy = false;
+    String? modalError;
+
+    InputDecoration lightField(String hint, {String? prefixText}) =>
+        InputDecoration(
+          hintText: hint,
+          prefixText: prefixText,
+          prefixStyle: const TextStyle(
+            color: _navy,
+            fontWeight: FontWeight.w700,
+            fontSize: 14.5,
+          ),
+          hintStyle: const TextStyle(color: _mutedText, fontSize: 14),
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFDCE0EE)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFDCE0EE)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: _navy, width: 1.5),
+          ),
+        );
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+          return Container(
+            padding: EdgeInsets.fromLTRB(22, 14, 22, 24 + bottomInset),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCE0EE),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Segmented pill: Sign Up (User) vs Phone Log In
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: _subtleBg,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setModalState(() {
+                                isSignUp = true;
+                                modalError = null;
+                              }),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: isSignUp ? _navy : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  'User Sign Up',
+                                  style: TextStyle(
+                                    color:
+                                        isSignUp ? Colors.white : _mutedText,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setModalState(() {
+                                isSignUp = false;
+                                modalError = null;
+                              }),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: !isSignUp ? _navy : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  'Phone Log In',
+                                  style: TextStyle(
+                                    color:
+                                        !isSignUp ? Colors.white : _mutedText,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (isSignUp) ...[
+                      const Text(
+                        'Your Name',
+                        style: TextStyle(
+                          color: _navy,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: nameCtrl,
+                        style: const TextStyle(color: _navy),
+                        decoration: lightField('e.g. Alex Santos'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    const Text(
+                      'Mobile Number',
+                      style: TextStyle(
+                        color: _navy,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        PhilippinePhoneFormatter(),
+                      ],
+                      style: const TextStyle(color: _navy),
+                      decoration:
+                          lightField('9XX XXX XXXX', prefixText: '+63 '),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      '4-Digit PIN',
+                      style: TextStyle(
+                        color: _navy,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: pinCtrl,
+                      obscureText: true,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(4),
+                      ],
+                      style: const TextStyle(color: _navy),
+                      decoration: lightField('Enter 4-digit PIN'),
+                    ),
+                    if (modalError != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        modalError!,
+                        style: const TextStyle(
+                          color: Color(0xFFEF4444),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 52,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _navy,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                setModalState(() {
+                                  busy = true;
+                                  modalError = null;
+                                });
+                                try {
+                                  final firestore =
+                                      ref.read(firestoreServiceProvider);
+                                  final uid = ref
+                                          .read(authServiceProvider)
+                                          .currentUid ??
+                                      '';
+                                  ChefAccount account;
+                                  if (isSignUp) {
+                                    account =
+                                        await firestore.registerVoterAccount(
+                                      name: nameCtrl.text,
+                                      rawPhone: phoneCtrl.text,
+                                      pin: pinCtrl.text,
+                                      firebaseUid: uid,
+                                    );
+                                  } else {
+                                    final found = await firestore
+                                        .getChefByPhone(phoneCtrl.text.trim());
+                                    if (found == null) {
+                                      throw StateError(
+                                        'Account not found. Try User Sign Up instead.',
+                                      );
+                                    }
+                                    final err =
+                                        found.validateLoginEligibility();
+                                    if (err != null) {
+                                      throw StateError(err);
+                                    }
+                                    if (found.pin != pinCtrl.text.trim()) {
+                                      throw StateError('Incorrect 4-digit PIN.');
+                                    }
+                                    if (uid.isNotEmpty) {
+                                      await firestore.linkFirebaseUid(
+                                        found.id,
+                                        uid,
+                                      );
+                                    }
+                                    account = found;
+                                  }
+
+                                  if (!ctx.mounted) return;
+                                  Navigator.of(ctx).pop();
+                                  if (!mounted) return;
+                                  ref
+                                      .read(activeViewModeProvider.notifier)
+                                      .state = account.isChefOrAdmin
+                                      ? AppViewMode.chef
+                                      : AppViewMode.user;
+                                  ref
+                                      .read(clockInCompletedProvider.notifier)
+                                      .state = account.isVoter;
+                                  ref.read(activeChefProvider.notifier).state =
+                                      account;
+                                } on ArgumentError catch (e) {
+                                  setModalState(() {
+                                    busy = false;
+                                    modalError = e.message?.toString() ??
+                                        'Please check your details.';
+                                  });
+                                } on StateError catch (e) {
+                                  setModalState(() {
+                                    busy = false;
+                                    modalError = e.message;
+                                  });
+                                } catch (e) {
+                                  setModalState(() {
+                                    busy = false;
+                                    modalError = 'Error: $e';
+                                  });
+                                }
+                              },
+                        child: busy
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                isSignUp ? 'Create User Account' : 'Log In',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -258,7 +590,42 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                           ),
                         ),
 
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 14),
+
+                        // Secondary User Self Sign-Up / Phone + PIN button
+                        SmoothTapScale(
+                          child: SizedBox(
+                            height: 52,
+                            child: OutlinedButton.icon(
+                              onPressed:
+                                  _isSigningIn ? null : _showPhoneAuthSheet,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _navy,
+                                side: const BorderSide(
+                                  color: Color(0xFFDCE0EE),
+                                  width: 1.4,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.person_add_alt_1_rounded,
+                                size: 19,
+                                color: _periwinkle,
+                              ),
+                              label: const Text(
+                                'User Sign Up / Phone Login',
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 18),
 
                         // Trust badge pill
                         Center(
