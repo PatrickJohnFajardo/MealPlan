@@ -5,9 +5,10 @@ import '../models/plan_tier.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../services/push_notification_service.dart';
-import '../services/time_in_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_bottom_nav.dart';
+import '../widgets/request_food_sheet.dart';
+import 'calendar_screen.dart';
 import 'history_screen.dart';
 import 'menu_management_screen.dart';
 import 'profile_screen.dart';
@@ -20,10 +21,6 @@ final navIndexProvider = StateProvider<int>((ref) => 0);
 /// Incremented when the centre "+" is tapped; the catalog listens and opens
 /// its Add Dish dialog.
 final addDishTriggerProvider = StateProvider<int>((ref) => 0);
-
-/// Incremented when the centre "+" is tapped in User mode; opens the
-/// Request Food sheet on the Public Poll / Home screen.
-final requestFoodTriggerProvider = StateProvider<int>((ref) => 0);
 
 /// Hosts a single, persistent bottom navigation bar. Switching tabs swaps
 /// the body in place, so the bar never animates or "zooms" like it does when
@@ -38,21 +35,6 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell> {
   final Set<String> _seenNotificationIds = <String>{};
   bool _initialLoadDone = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final chef = ref.read(activeChefProvider);
-      if (mounted && chef != null && chef.isChefOrAdmin) {
-        TimeInService.checkAndPromptTimeIn(
-          context,
-          chefId: chef.id,
-          chefName: chef.name,
-        );
-      }
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -97,40 +79,66 @@ class _MainShellState extends ConsumerState<MainShell> {
       1 => 1,
       3 => 2,
       4 => 3,
+      5 => 4,
       _ => 0,
     };
 
+    final pages = <Widget>[
+      const TierSelectionScreen(),
+      if (isUserMode)
+        PublicPollScreen(tier: selectedTier, showBackButton: false)
+      else
+        const MenuManagementScreen(),
+      const HistoryScreen(),
+      const ProfileScreen(),
+      const CalendarScreen(),
+    ];
+
     return Scaffold(
-      backgroundColor: AppColors.background,
-      body: IndexedStack(
-        index: stackIndex,
-        children: [
-          const TierSelectionScreen(),
-          if (isUserMode)
-            PublicPollScreen(tier: selectedTier, showBackButton: false)
-          else
-            const MenuManagementScreen(),
-          const HistoryScreen(),
-          const ProfileScreen(),
-        ],
+      backgroundColor: (index == 0 || index == 1 || index == 3)
+          ? Colors.white
+          : AppColors.background,
+      extendBody: true,
+      body: Stack(
+        fit: StackFit.expand,
+        children: List<Widget>.generate(pages.length, (i) {
+          final isActive = i == stackIndex;
+          return IgnorePointer(
+            ignoring: !isActive,
+            child: AnimatedOpacity(
+              opacity: isActive ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: AnimatedScale(
+                scale: isActive ? 1.0 : 0.985,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: TickerMode(
+                  enabled: isActive,
+                  child: pages[i],
+                ),
+              ),
+            ),
+          );
+        }),
       ),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: index,
-        isUserMode: isUserMode,
-        onTap: (i) {
-          if (i == 0 || i == 1 || i == 3 || i == 4) {
-            ref.read(navIndexProvider.notifier).state = i;
-          } else if (i == 2) {
-            if (isUserMode) {
-              ref.read(navIndexProvider.notifier).state = 0;
-              ref.read(requestFoodTriggerProvider.notifier).state++;
-            } else {
-              ref.read(navIndexProvider.notifier).state = 1;
-              ref.read(addDishTriggerProvider.notifier).state++;
-            }
-          }
-        },
-      ),
+      bottomNavigationBar: index == 4
+          ? null
+          : AppBottomNav(
+              currentIndex: index,
+              onTap: (i) {
+                if (i == 0 || i == 1 || i == 3 || i == 4 || i == 5) {
+                  ref.read(navIndexProvider.notifier).state = i;
+                } else if (i == 2) {
+                  if (isUserMode) {
+                    showRequestFoodSheet(context);
+                  } else {
+                    ref.read(navIndexProvider.notifier).state = 1;
+                    ref.read(addDishTriggerProvider.notifier).state++;
+                  }
+                }
+              },
+            ),
     );
   }
 }

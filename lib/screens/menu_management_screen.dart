@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../models/dish.dart';
 import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/flame_mascot.dart';
 import '../widgets/meal_loading_animation.dart';
+import '../widgets/smooth_motion.dart';
 import 'main_shell.dart';
 import '../widgets/vote_button.dart';
 
@@ -23,6 +26,12 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
   bool _onlyActiveFilter = false;
   bool _isImporting = false;
 
+  static const _navy = Color(0xFF181A33);
+  static const _periwinkle = Color(0xFF7C8BFF);
+  static const _periwinkleMuted = Color(0xFF8E95B8);
+  static const _fieldBorder = Color(0xFFD5D8E4);
+  static const _mutedText = Color(0xFF7A7F9A);
+
   @override
   Widget build(BuildContext context) {
     final dishesAsync = ref.watch(allDishesStreamProvider);
@@ -37,48 +46,52 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     });
 
     return Scaffold(
-      body: AppBackground(
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 20.0, vertical: 16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Top App Bar
-                    _buildTopBar(context),
-                    const SizedBox(height: 16),
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          // Deep navy curved header
+          _buildTopBar(context),
 
-                    // Search & Filters Box
-                    _buildFiltersCard(),
-                    const SizedBox(height: 14),
-
-                    // Dish List Stream
-                    Expanded(
-                      child: _isImporting
-                          ? const Center(
-                              child: MealLoadingAnimation(
-                                message: 'SYNCING MENU',
-                                width: 150,
-                                height: 95,
-                              ),
-                            )
-                          : dishesAsync.when(
-                              data: (dishes) => _buildDishList(dishes),
-                              loading: () => const Center(
+          // Search, Filters & Dish List on white background
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildFiltersCard(),
+                      const SizedBox(height: 14),
+                      Expanded(
+                        child: _isImporting
+                            ? const Center(
                                 child: MealLoadingAnimation(
-                                  message: 'LOADING CATALOG',
+                                  message: 'SYNCING MENU',
                                   width: 150,
                                   height: 95,
                                 ),
-                              ),
-                              error: (err, _) => Center(
-                                child: AppCard(
-                                  child: Padding(
+                              )
+                            : dishesAsync.when(
+                                data: (dishes) => _buildDishList(dishes),
+                                loading: () => const Center(
+                                  child: MealLoadingAnimation(
+                                    message: 'LOADING CATALOG',
+                                    width: 150,
+                                    height: 95,
+                                  ),
+                                ),
+                                error: (err, _) => Center(
+                                  child: Container(
                                     padding: const EdgeInsets.all(20),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: _navy.withValues(alpha: 0.2),
+                                      ),
+                                    ),
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
@@ -89,241 +102,294 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                                           'Error loading dishes: $err',
                                           textAlign: TextAlign.center,
                                           style: const TextStyle(
-                                              color: AppColors.textSecondary),
+                                              color: _mutedText),
                                         ),
                                       ],
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 
   // ---------------------------------------------------------------------------
-  // Top App Bar
+  // Top App Bar (Curved Deep Navy Header)
   // ---------------------------------------------------------------------------
 
   Widget _buildTopBar(BuildContext context) {
-    return Row(
-      children: [
-        Material(
-          color: AppColors.surface,
-          shape: const CircleBorder(side: BorderSide(color: AppColors.border)),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () => ref.read(navIndexProvider.notifier).state = 0,
-            child: const SizedBox(
-              width: 40,
-              height: 40,
-              child: Icon(Icons.arrow_back_rounded,
-                  size: 20, color: AppColors.textPrimary),
-            ),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
-              Text(
-                'Menu Catalog',
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              SizedBox(height: 2),
-              Text(
-                'Manage all dishes, tier assignments, and availability',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        Tooltip(
-          message: 'Add Dish',
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => _openDishDialog(context),
-              child: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: AppGradients.flameHorizontal,
-                  boxShadow: AppShadows.glow(AppColors.primary),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.add_rounded,
-                  color: Colors.white,
-                  size: 24,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Filters Box
-  // ---------------------------------------------------------------------------
-
-  Widget _buildFiltersCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.card,
-      ),
-      child: Column(
-        children: [
-          // Search input
-          TextField(
-            onChanged: (val) => setState(() => _searchQuery = val),
-            decoration: InputDecoration(
-              hintText: 'Search dishes (e.g. Adobo, Sinigang)…',
-              hintStyle:
-                  const TextStyle(color: AppColors.textMuted, fontSize: 13.5),
-              prefixIcon: const Icon(Icons.search_rounded,
-                  color: AppColors.textSecondary, size: 20),
-              suffixIcon: _searchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear_rounded, size: 18),
-                      onPressed: () => setState(() => _searchQuery = ''),
-                    )
-                  : null,
-              filled: true,
-              fillColor: AppColors.surfaceMuted,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Category & Tier Filter Pills
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                // Category Pills
-                _filterChip(
-                  label: 'All Courses',
-                  selected: _categoryFilter == 'All',
-                  onSelected: () => setState(() => _categoryFilter = 'All'),
-                ),
-                const SizedBox(width: 6),
-                _filterChip(
-                  label: 'Mains',
-                  icon: Icons.dinner_dining_rounded,
-                  selected: _categoryFilter == 'Main',
-                  onSelected: () => setState(() => _categoryFilter = 'Main'),
-                ),
-                const SizedBox(width: 6),
-                _filterChip(
-                  label: 'Sides',
-                  icon: Icons.rice_bowl_rounded,
-                  selected: _categoryFilter == 'Side',
-                  onSelected: () => setState(() => _categoryFilter = 'Side'),
-                ),
-                const SizedBox(width: 12),
-                Container(height: 20, width: 1, color: AppColors.border),
-                const SizedBox(width: 12),
-
-                // Tier Filter Pills
-                _filterChip(
-                  label: 'All Tiers',
-                  selected: _tierFilter == null,
-                  onSelected: () => setState(() => _tierFilter = null),
-                ),
-                const SizedBox(width: 6),
-                for (final tier in PlanTier.values) ...[
-                  _filterChip(
-                    label: tier.prettyName,
-                    color: tier.accent,
-                    selected: _tierFilter == tier,
-                    onSelected: () => setState(() => _tierFilter = tier),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                const SizedBox(width: 6),
-                Container(height: 20, width: 1, color: AppColors.border),
-                const SizedBox(width: 12),
-
-                // Active only toggle
-                InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () =>
-                      setState(() => _onlyActiveFilter = !_onlyActiveFilter),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: _onlyActiveFilter
-                          ? AppColors.successSoft
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: _onlyActiveFilter
-                            ? AppColors.success
-                            : AppColors.border,
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+      child: Container(
+        width: double.infinity,
+        color: _navy,
+        child: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    right: -20,
+                    bottom: -40,
+                    child: IgnorePointer(
+                      child: FlameMascot(
+                        size: 126,
+                        showGlow: false,
+                        peekIn: true,
+                        state: _isImporting
+                            ? MascotState.loading
+                            : MascotState.idle,
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          _onlyActiveFilter
-                              ? Icons.check_circle_rounded
-                              : Icons.radio_button_unchecked_rounded,
-                          size: 14,
-                          color: _onlyActiveFilter
-                              ? AppColors.success
-                              : AppColors.textMuted,
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            SmoothTapScale(
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: () => ref
+                                    .read(navIndexProvider.notifier)
+                                    .state = 0,
+                                child: Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: _navy,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.45),
+                                      width: 1.2,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.chevron_left_rounded,
+                                    size: 24,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Tooltip(
+                              message: 'Add Dish',
+                              child: SmoothTapScale(
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () => _openDishDialog(context),
+                                  child: Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: const BoxDecoration(
+                                      color: _periwinkle,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const Icon(
+                                      Icons.add_rounded,
+                                      color: Colors.white,
+                                      size: 24,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Active only',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: _onlyActiveFilter
-                                ? AppColors.success
-                                : AppColors.textSecondary,
+                        const SizedBox(height: 20),
+                        const Padding(
+                          padding: EdgeInsets.only(right: 116),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Menu Catalog',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.5,
+                                ),
+                              ),
+                              SizedBox(height: 6),
+                              Text(
+                                'Manage all dishes, tier assignments, and availability',
+                                style: TextStyle(
+                                  color: _periwinkleMuted,
+                                  fontSize: 13,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ],
+        ),
       ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Search & Filters
+  // ---------------------------------------------------------------------------
+
+  Widget _buildFiltersCard() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Search input
+        TextField(
+          onChanged: (val) => setState(() => _searchQuery = val),
+          style: const TextStyle(color: _navy, fontSize: 14),
+          decoration: InputDecoration(
+            hintText: 'Search dishes or family (e.g. Adobo, Stew, Curry)',
+            hintStyle: const TextStyle(color: _mutedText, fontSize: 13.5),
+            prefixIcon: const Icon(Icons.search_rounded,
+                color: _mutedText, size: 20),
+            suffixIcon: _searchQuery.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.clear_rounded,
+                        size: 18, color: _mutedText),
+                    onPressed: () => setState(() => _searchQuery = ''),
+                  )
+                : IconButton(
+                    tooltip: _onlyActiveFilter
+                        ? 'Showing active dishes only'
+                        : 'Show active dishes only',
+                    icon: Icon(
+                      Icons.tune_rounded,
+                      size: 20,
+                      color: _onlyActiveFilter ? _periwinkle : _mutedText,
+                    ),
+                    onPressed: () =>
+                        setState(() => _onlyActiveFilter = !_onlyActiveFilter),
+                  ),
+            filled: true,
+            fillColor: const Color(0xFFF8F9FC),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(vertical: 13),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: _fieldBorder, width: 1.1),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: _periwinkle, width: 1.5),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Category & Tier Filter Pills
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _filterChip(
+                label: 'All Courses',
+                selected: _categoryFilter == 'All',
+                onSelected: () => setState(() => _categoryFilter = 'All'),
+              ),
+              const SizedBox(width: 8),
+              _filterChip(
+                label: 'Mains',
+                icon: Icons.restaurant_rounded,
+                selected: _categoryFilter == 'Main',
+                onSelected: () => setState(() => _categoryFilter = 'Main'),
+              ),
+              const SizedBox(width: 8),
+              _filterChip(
+                label: 'Sides',
+                icon: Icons.rice_bowl_rounded,
+                selected: _categoryFilter == 'Side',
+                onSelected: () => setState(() => _categoryFilter = 'Side'),
+              ),
+              const SizedBox(width: 10),
+              Container(height: 22, width: 1, color: _fieldBorder),
+              const SizedBox(width: 10),
+
+              // All Tiers dropdown pill
+              PopupMenuButton<PlanTier?>(
+                color: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: _fieldBorder),
+                ),
+                onSelected: (tier) => setState(() => _tierFilter = tier),
+                itemBuilder: (_) => [
+                  const PopupMenuItem<PlanTier?>(
+                    value: null,
+                    child: Text('All Tiers',
+                        style: TextStyle(
+                            color: _navy, fontWeight: FontWeight.w600)),
+                  ),
+                  for (final tier in PlanTier.values)
+                    PopupMenuItem<PlanTier?>(
+                      value: tier,
+                      child: Text(tier.prettyName,
+                          style: const TextStyle(
+                              color: _navy, fontWeight: FontWeight.w500)),
+                    ),
+                ],
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: _tierFilter != null ? _navy : Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: _tierFilter != null ? _navy : _fieldBorder,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _tierFilter == null
+                            ? 'All Tiers'
+                            : _tierFilter!.prettyName,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: _tierFilter != null ? Colors.white : _navy,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: _tierFilter != null ? Colors.white : _navy,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -334,40 +400,41 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     IconData? icon,
     Color? color,
   }) {
-    final activeColor = color ?? AppColors.primary;
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: onSelected,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? activeColor : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected ? activeColor : AppColors.border,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: 14,
-                color: selected ? Colors.white : AppColors.textSecondary,
-              ),
-              const SizedBox(width: 4),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? Colors.white : AppColors.textSecondary,
-              ),
+    return SmoothTapScale(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onSelected,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? _navy : Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected ? _navy : _fieldBorder,
             ),
-          ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 15,
+                  color: selected ? Colors.white : _mutedText,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? Colors.white : _navy,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -409,25 +476,25 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     if (filtered.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 112),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.search_off_rounded,
-                  size: 48, color: AppColors.textMuted.withValues(alpha: 0.6)),
+                  size: 48, color: _mutedText.withValues(alpha: 0.6)),
               const SizedBox(height: 12),
               const Text(
                 'No matching dishes',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+                  color: _navy,
                 ),
               ),
               const SizedBox(height: 4),
               const Text(
                 'Try broadening your search query or filter selection.',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                style: TextStyle(color: _mutedText, fontSize: 13),
               ),
             ],
           ),
@@ -436,7 +503,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 80),
+      padding: const EdgeInsets.only(bottom: 112),
       itemCount: filtered.length,
       itemBuilder: (context, index) {
         final dish = filtered[index];
@@ -445,180 +512,269 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     );
   }
 
+  IconData _dishIcon(Dish dish) {
+    final text =
+        '${dish.name} ${dish.family} ${dish.protein} ${dish.cookingStyle}'
+            .toLowerCase();
+
+    if (text.contains('fish') ||
+        text.contains('bangus') ||
+        text.contains('tilapia') ||
+        text.contains('salmon') ||
+        text.contains('tuna') ||
+        text.contains('galunggong') ||
+        text.contains('seafood')) {
+      return LucideIcons.fish;
+    }
+    if (text.contains('shrimp') ||
+        text.contains('prawn') ||
+        text.contains('hipon') ||
+        text.contains('squid') ||
+        text.contains('pusit')) {
+      return LucideIcons.shrimp;
+    }
+    if (text.contains('chicken') ||
+        text.contains('manok') ||
+        text.contains('wings') ||
+        text.contains('inasal')) {
+      return LucideIcons.drumstick;
+    }
+    if (text.contains('beef') ||
+        text.contains('baka') ||
+        text.contains('steak') ||
+        text.contains('pork') ||
+        text.contains('baboy') ||
+        text.contains('liempo') ||
+        text.contains('lechon') ||
+        text.contains('sisig') ||
+        text.contains('tapa') ||
+        text.contains('tocino')) {
+      return LucideIcons.beef;
+    }
+    if (text.contains('burger') || text.contains('sandwich')) {
+      return LucideIcons.sandwich;
+    }
+    if (text.contains('pizza')) {
+      return LucideIcons.pizza;
+    }
+    if (text.contains('egg') || text.contains('itlog') || text.contains('omelet')) {
+      return LucideIcons.eggFried;
+    }
+    if (text.contains('soup') ||
+        text.contains('sinigang') ||
+        text.contains('tinola') ||
+        text.contains('nilaga') ||
+        text.contains('bulalo') ||
+        text.contains('curry') ||
+        text.contains('stew') ||
+        text.contains('kaldereta') ||
+        text.contains('menudo') ||
+        text.contains('kare')) {
+      return LucideIcons.soup;
+    }
+    if (text.contains('salad') ||
+        text.contains('veggie') ||
+        text.contains('vegetable') ||
+        text.contains('sitaw') ||
+        text.contains('kangkong') ||
+        text.contains('pinakbet') ||
+        text.contains('chopsuey') ||
+        text.contains('gulay')) {
+      return LucideIcons.salad;
+    }
+    return dish.isMain ? LucideIcons.utensils : LucideIcons.salad;
+  }
+
   Widget _buildDishCard(Dish dish) {
-    final isMain = dish.isMain;
-    final catColor = isMain ? AppColors.primary : const Color(0xFF0EA5E9);
-
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: AppCard(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            // Category Icon
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: catColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Icon(
-                isMain ? Icons.dinner_dining_rounded : Icons.rice_bowl_rounded,
-                color: catColor,
-                size: 20,
-              ),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 16, 10, 16),
+      decoration: BoxDecoration(
+        color: _navy,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          // White rounded square icon badge
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
             ),
-            const SizedBox(width: 14),
+            child: Icon(
+              _dishIcon(dish),
+              color: _navy,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 14),
 
-            // Dish Info
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
+          // Dish Info
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _titleCase(dish.name),
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: dish.isActive ? Colors.white : _periwinkleMuted,
+                          decoration: dish.isActive
+                              ? null
+                              : TextDecoration.lineThrough,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (dish.family.isNotEmpty &&
+                        dish.family.toLowerCase() !=
+                            dish.name.toLowerCase()) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF2B2F52),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
                         child: Text(
-                          _titleCase(dish.name),
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: dish.isActive
-                                ? AppColors.textPrimary
-                                : AppColors.textMuted,
-                            decoration: dish.isActive
-                                ? null
-                                : TextDecoration.lineThrough,
+                          dish.family,
+                          style: const TextStyle(
+                            color: Color(0xFFB6BCD9),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
                           ),
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (dish.family.isNotEmpty &&
-                          dish.family.toLowerCase() !=
-                              dish.name.toLowerCase()) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceMuted,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            dish.family,
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
-                  ),
-                  const SizedBox(height: 6),
-
-                  // Tiers & Tags
-                  Wrap(
-                    spacing: 4,
-                    runSpacing: 4,
-                    children: [
-                      for (final tier in dish.tiers)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: tier.accent.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            tier.prettyName,
-                            style: TextStyle(
-                              color: tier.accent,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      if (dish.isMain && dish.isSaucy)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'Saucy',
-                            style: TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            // Active Toggle
-            Tooltip(
-              message: dish.isActive ? 'Active in menu' : 'Disabled from menu',
-              child: Switch.adaptive(
-                value: dish.isActive,
-                activeTrackColor: AppColors.success,
-                activeThumbColor: Colors.white,
-                onChanged: (val) async {
-                  await ref
-                      .read(firestoreServiceProvider)
-                      .toggleDishActive(dish.id, val);
-                },
-              ),
-            ),
-
-            // More Options Menu
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert_rounded,
-                  color: AppColors.textSecondary, size: 20),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              onSelected: (value) {
-                if (value == 'edit') {
-                  _openDishDialog(context, dish: dish);
-                } else if (value == 'delete') {
-                  _confirmDelete(context, dish);
-                }
-              },
-              itemBuilder: (context) => [
-                const PopupMenuItem(
-                  value: 'edit',
-                  child: Row(
-                    children: [
-                      Icon(Icons.edit_outlined, size: 18),
-                      SizedBox(width: 8),
-                      Text('Edit Dish'),
-                    ],
-                  ),
+                  ],
                 ),
-                const PopupMenuItem(
-                  value: 'delete',
-                  child: Row(
-                    children: [
-                      Icon(Icons.delete_outline_rounded,
-                          size: 18, color: AppColors.danger),
-                      SizedBox(width: 8),
-                      Text('Delete', style: TextStyle(color: AppColors.danger)),
-                    ],
-                  ),
+                const SizedBox(height: 6),
+
+                // Tiers & Tags
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final tier in dish.tiers)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF2D3161),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          tier.prettyName,
+                          style: const TextStyle(
+                            color: _periwinkle,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    if (dish.isMain && dish.isSaucy)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF473325),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'Saucy',
+                          style: TextStyle(
+                            color: Color(0xFFE59A4B),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    if (dish.protein.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF2B2F52),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          dish.protein,
+                          style: const TextStyle(
+                            color: _periwinkleMuted,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+
+          // Active Toggle
+          Tooltip(
+            message: dish.isActive ? 'Active in menu' : 'Disabled from menu',
+            child: Switch(
+              value: dish.isActive,
+              activeTrackColor: _periwinkle,
+              activeThumbColor: Colors.white,
+              inactiveThumbColor: Colors.white,
+              inactiveTrackColor: const Color(0xFF32365A),
+              onChanged: (val) async {
+                await ref
+                    .read(firestoreServiceProvider)
+                    .toggleDishActive(dish.id, val);
+              },
+            ),
+          ),
+
+          // More Options Menu
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert_rounded,
+                color: Color(0xFFB6BCD9), size: 20),
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            onSelected: (value) {
+              if (value == 'edit') {
+                _openDishDialog(context, dish: dish);
+              } else if (value == 'delete') {
+                _confirmDelete(context, dish);
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'edit',
+                child: Row(
+                  children: [
+                    Icon(Icons.edit_outlined, size: 18, color: _navy),
+                    SizedBox(width: 8),
+                    Text('Edit Dish', style: TextStyle(color: _navy)),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(Icons.delete_outline_rounded,
+                        size: 18, color: AppColors.danger),
+                    SizedBox(width: 8),
+                    Text('Delete', style: TextStyle(color: AppColors.danger)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -675,10 +831,6 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Add / Edit Dialog
-  // ---------------------------------------------------------------------------
-
   Future<void> _openDishDialog(BuildContext context, {Dish? dish}) async {
     final isEditing = dish != null;
     final nameCtrl = TextEditingController(text: dish?.name ?? '');
@@ -690,239 +842,487 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     bool isActive = dish?.isActive ?? true;
     bool isSaucy = dish?.isSaucy ?? false;
 
-    await showDialog(
+    const navy = Color(0xFF181A33);
+    const periwinkle = Color(0xFF7C8BFF);
+    const periwinkleSoft = Color(0xFFE6E9FF);
+    const mutedText = Color(0xFF7A7F9A);
+    const fieldBorder = Color(0xFFD5D8E4);
+    const subtleBg = Color(0xFFF4F5FA);
+
+    InputDecoration lightInputDecoration(String hint) => InputDecoration(
+          hintText: hint,
+          hintStyle: const TextStyle(color: mutedText, fontSize: 14),
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: fieldBorder, width: 1.1),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: periwinkle, width: 1.5),
+          ),
+        );
+
+    await showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setModalState) {
-          return Dialog(
-            backgroundColor: AppColors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.xl),
-            ),
+          final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+          return Center(
+            heightFactor: 1.0,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        isEditing ? 'Edit Dish' : 'Add New Dish',
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Container(
+                margin: EdgeInsets.only(bottom: bottomInset),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius:
+                      BorderRadius.vertical(top: Radius.circular(28)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(22, 12, 22, 22),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Drag handle
+                        Center(
+                          child: Container(
+                            width: 44,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFD1D5DB),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        isEditing
-                            ? 'Update dish details and tier assignments'
-                            : 'Enter dish name, category, and tier assignments',
-                        style: const TextStyle(
-                            color: AppColors.textMuted, fontSize: 12.5),
-                      ),
-                      const SizedBox(height: 20),
+                        const SizedBox(height: 16),
 
-                      // Name Field
-                      TextField(
-                        controller: nameCtrl,
-                        decoration: InputDecoration(
-                          labelText: 'Dish Name *',
-                          hintText: 'e.g. Adobo Baboy, Beef Caldereta',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                          ),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Category (Main vs Side)
-                      const Text(
-                        'Course Category',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(
-                            value: 'Main',
-                            label: Text('Main Course'),
-                            icon: Icon(Icons.dinner_dining_rounded),
-                          ),
-                          ButtonSegment(
-                            value: 'Side',
-                            label: Text('Side Dish'),
-                            icon: Icon(Icons.rice_bowl_rounded),
-                          ),
-                        ],
-                        selected: {category},
-                        onSelectionChanged: (set) {
-                          setModalState(() => category = set.first);
-                        },
-                      ),
-                      if (category.toLowerCase() == 'main') ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceMuted,
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.soup_kitchen_rounded,
-                                  size: 18, color: AppColors.primary),
-                              const SizedBox(width: 10),
-                              const Expanded(
-                                child: Text(
-                                  'Saucy dish (side is optional)',
-                                  style: TextStyle(
-                                    color: AppColors.textPrimary,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
+                        // Header row: Title + Subtitle + Close X button
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isEditing ? 'Edit Dish' : 'Add New Dish',
+                                    style: const TextStyle(
+                                      color: navy,
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.4,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    isEditing
+                                        ? 'Update dish details and tier assignments'
+                                        : 'Enter the dish variation and lockout family',
+                                    style: const TextStyle(
+                                      color: mutedText,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Material(
+                              color: subtleBg,
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: () => Navigator.of(ctx).pop(),
+                                child: const SizedBox(
+                                  width: 38,
+                                  height: 38,
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    color: mutedText,
+                                    size: 20,
                                   ),
                                 ),
                               ),
-                              Switch.adaptive(
-                                value: isSaucy,
-                                activeTrackColor: AppColors.primary,
-                                activeThumbColor: Colors.white,
-                                onChanged: (val) {
-                                  setModalState(() => isSaucy = val);
-                                },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Dish Name
+                        const Text(
+                          'Dish Name *',
+                          style: TextStyle(
+                            color: navy,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: nameCtrl,
+                          style: const TextStyle(color: navy, fontSize: 14.5),
+                          decoration:
+                              lightInputDecoration('e.g. Chicken Adobo'),
+                        ),
+                        const SizedBox(height: 18),
+
+                        // Course Category pill toggle
+                        const Text(
+                          'Course Category',
+                          style: TextStyle(
+                            color: navy,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: subtleBg,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      setModalState(() => category = 'Main'),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 180),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 11),
+                                    decoration: BoxDecoration(
+                                      color: category == 'Main'
+                                          ? navy
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          category == 'Main'
+                                              ? Icons.check_rounded
+                                              : Icons.dinner_dining_rounded,
+                                          size: 18,
+                                          color: category == 'Main'
+                                              ? Colors.white
+                                              : navy,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Main Course',
+                                          style: TextStyle(
+                                            color: category == 'Main'
+                                                ? Colors.white
+                                                : navy,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      setModalState(() => category = 'Side'),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 180),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 11),
+                                    decoration: BoxDecoration(
+                                      color: category == 'Side'
+                                          ? navy
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          category == 'Side'
+                                              ? Icons.check_rounded
+                                              : Icons.rice_bowl_rounded,
+                                          size: 18,
+                                          color: category == 'Side'
+                                              ? Colors.white
+                                              : navy,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Side Dish',
+                                          style: TextStyle(
+                                            color: category == 'Side'
+                                                ? Colors.white
+                                                : navy,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 16),
 
-                      // Applicable Tiers
-                      const Text(
-                        'Available Tiers',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        children: PlanTier.values.map((tier) {
-                          final isSelected = selectedTiers.contains(tier);
-                          return FilterChip(
-                            label: Text(tier.prettyName),
-                            selected: isSelected,
-                            selectedColor: tier.accent.withValues(alpha: 0.2),
-                            checkmarkColor: tier.accent,
-                            labelStyle: TextStyle(
-                              color: isSelected
-                                  ? tier.accent
-                                  : AppColors.textSecondary,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              fontSize: 12,
+                        // Saucy dish navy card
+                        if (category.toLowerCase() == 'main') ...[
+                          const SizedBox(height: 16),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 14),
+                            decoration: BoxDecoration(
+                              color: navy,
+                              borderRadius: BorderRadius.circular(18),
                             ),
-                            onSelected: (val) {
-                              setModalState(() {
-                                if (val) {
-                                  selectedTiers.add(tier);
-                                } else {
-                                  if (selectedTiers.length > 1) {
-                                    selectedTiers.remove(tier);
-                                  }
-                                }
-                              });
-                            },
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Optional Cooking Style
-                      TextField(
-                        controller: styleCtrl,
-                        decoration: InputDecoration(
-                          labelText: 'Cooking Style (optional)',
-                          hintText: 'Stew, Fried, Soup…',
-                          border: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.md),
-                          ),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Actions
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            child: const Text('Cancel'),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.md),
-                              ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.soup_kitchen_rounded,
+                                    color: navy,
+                                    size: 22,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Saucy dish',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      SizedBox(height: 2),
+                                      Text(
+                                        'Side is optional',
+                                        style: TextStyle(
+                                          color: Color(0xFF9EA4C4),
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Switch(
+                                  value: isSaucy,
+                                  activeThumbColor: Colors.white,
+                                  activeTrackColor: periwinkle,
+                                  inactiveThumbColor: Colors.white,
+                                  inactiveTrackColor: const Color(0xFF32365A),
+                                  onChanged: (val) {
+                                    setModalState(() => isSaucy = val);
+                                  },
+                                ),
+                              ],
                             ),
-                            onPressed: () async {
-                              final name = nameCtrl.text.trim();
-                              if (name.isEmpty) return;
-
-                              final effectiveFamily =
-                                  (dish != null && dish.family.isNotEmpty)
-                                      ? dish.family
-                                      : name;
-
-                              final newDish = Dish(
-                                id: dish?.id ?? '',
-                                name: name,
-                                family: effectiveFamily,
-                                category: category,
-                                tiers: selectedTiers.toList(),
-                                protein: '',
-                                cookingStyle: styleCtrl.text.trim(),
-                                isActive: isActive,
-                                isSaucy:
-                                    category.toLowerCase() == 'main' && isSaucy,
-                              );
-
-                              final firestore =
-                                  ref.read(firestoreServiceProvider);
-                              if (isEditing) {
-                                await firestore.updateDish(newDish);
-                              } else {
-                                await firestore.addDish(newDish);
-                              }
-
-                              if (ctx.mounted) {
-                                Navigator.of(ctx).pop();
-                              }
-                            },
-                            child:
-                                Text(isEditing ? 'Save Changes' : 'Add Dish'),
                           ),
                         ],
-                      ),
-                    ],
+                        const SizedBox(height: 18),
+
+                        // Available Tiers
+                        const Text(
+                          'Available Tiers',
+                          style: TextStyle(
+                            color: navy,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: PlanTier.values.map((tier) {
+                            final isSelected = selectedTiers.contains(tier);
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: () {
+                                setModalState(() {
+                                  if (!isSelected) {
+                                    selectedTiers.add(tier);
+                                  } else if (selectedTiers.length > 1) {
+                                    selectedTiers.remove(tier);
+                                  }
+                                });
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? periwinkleSoft
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color:
+                                        isSelected ? periwinkle : fieldBorder,
+                                    width: 1.2,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (isSelected) ...[
+                                      const Icon(
+                                        Icons.check_rounded,
+                                        size: 16,
+                                        color: navy,
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Text(
+                                      tier.prettyName,
+                                      style: const TextStyle(
+                                        color: navy,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 18),
+
+                        // Optional Cooking Style
+                        const Text(
+                          'Cooking Style',
+                          style: TextStyle(
+                            color: navy,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: styleCtrl,
+                          style: const TextStyle(color: navy, fontSize: 14),
+                          decoration: lightInputDecoration('Optional'),
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Actions
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SmoothTapScale(
+                                child: TextButton(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: const Color(0xFF4B506B),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 15),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                  onPressed: () => Navigator.of(ctx).pop(),
+                                  child: const Text(
+                                    'Cancel',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: SmoothTapScale(
+                                child: FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: navy,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 15),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                  onPressed: () async {
+                                    final name = nameCtrl.text.trim();
+                                    if (name.isEmpty) return;
+
+                                    final effectiveFamily =
+                                        (dish != null && dish.family.isNotEmpty)
+                                            ? dish.family
+                                            : name;
+
+                                    final newDish = Dish(
+                                      id: dish?.id ?? '',
+                                      name: name,
+                                      family: effectiveFamily,
+                                      category: category,
+                                      tiers: selectedTiers.toList(),
+                                      protein: '',
+                                      cookingStyle: styleCtrl.text.trim(),
+                                      isActive: isActive,
+                                      isSaucy:
+                                          category.toLowerCase() == 'main' &&
+                                              isSaucy,
+                                    );
+
+                                    final firestore =
+                                        ref.read(firestoreServiceProvider);
+                                    if (isEditing) {
+                                      await firestore.updateDish(newDish);
+                                    } else {
+                                      await firestore.addDish(newDish);
+                                    }
+
+                                    if (ctx.mounted) {
+                                      Navigator.of(ctx).pop();
+                                    }
+                                  },
+                                  child: Text(
+                                    isEditing ? 'Save Changes' : 'Add Dish',
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

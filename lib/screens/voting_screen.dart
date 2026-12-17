@@ -6,7 +6,9 @@ import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dish_card.dart';
+import '../widgets/flame_mascot.dart';
 import '../widgets/meal_loading_animation.dart';
+import '../widgets/smooth_motion.dart';
 import '../widgets/vote_button.dart';
 
 /// The meal planning screen presenting Main Course and Side Dish on one unified screen,
@@ -52,40 +54,31 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     );
 
     return Scaffold(
-      body: AppBackground(
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: authAsync.when(
-                loading: () => _buildLoading(),
-                error: (e, _) => _buildError('Authentication failed: $e'),
-                data: (_) => eligibleAsync.when(
-                  loading: () => _buildLoading(message: 'FETCHING MENU OPTIONS'),
-                  error: (e, _) => _buildError('Failed to load menu: $e'),
-                  data: (eligible) => FutureBuilder<MealPlan?>(
-                    future: firestore.getMealPlan(
-                      date: firestore.todayString,
-                      tier: activeTier,
-                    ),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting &&
-                          !_initialized) {
-                        return _buildLoading();
-                      }
-                      _initializePlanner(
-                        tier: activeTier,
-                        eligible: eligible,
-                        chefName: chefName,
-                        existingPlan: snapshot.data,
-                      );
-                      return _buildPlannerContent(
-                          activeTier, chefName, eligible);
-                    },
-                  ),
-                ),
-              ),
+      backgroundColor: Colors.white,
+      body: authAsync.when(
+        loading: () => _buildLoading(),
+        error: (e, _) => _buildError('Authentication failed: $e'),
+        data: (_) => eligibleAsync.when(
+          loading: () => _buildLoading(message: 'FETCHING MENU OPTIONS'),
+          error: (e, _) => _buildError('Failed to load menu: $e'),
+          data: (eligible) => FutureBuilder<MealPlan?>(
+            future: firestore.getMealPlan(
+              date: firestore.todayString,
+              tier: activeTier,
             ),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting &&
+                  !_initialized) {
+                return _buildLoading();
+              }
+              _initializePlanner(
+                tier: activeTier,
+                eligible: eligible,
+                chefName: chefName,
+                existingPlan: snapshot.data,
+              );
+              return _buildPlannerContent(activeTier, chefName, eligible);
+            },
           ),
         ),
       ),
@@ -193,51 +186,116 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
   // Top App Bar / Tier Info
   // ---------------------------------------------------------------------------
 
-  Widget _buildTopBar(PlanTier tier, String chefName) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 8),
-      child: Row(
-        children: [
-          _CircleIconButton(
-            icon: Icons.arrow_back_rounded,
-            onTap: () => Navigator.of(context).maybePop(),
-          ),
-          const SizedBox(width: 14),
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: tier.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(tier.icon, color: tier.accent, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${tier.prettyName} plan',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
+  static const _navy = Color(0xFF181A33);
+  static const _periwinkle = Color(0xFF7C8BFF);
+  static const _periwinkleMuted = Color(0xFF8E95B8);
+  static const _mutedText = Color(0xFF6B708A);
+
+  Widget _buildTopBar(
+    PlanTier tier,
+    String chefName, {
+    MascotState mascotState = MascotState.idle,
+  }) {
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+      child: Container(
+        width: double.infinity,
+        color: _navy,
+        child: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    right: -18,
+                    bottom: -38,
+                    child: IgnorePointer(
+                      child: FlameMascot(
+                        size: 120,
+                        showGlow: false,
+                        peekIn: true,
+                        state: mascotState,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  'Session · ${_titleCase(chefName)}',
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 12.5,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                    child: Row(
+                      children: [
+                        SmoothTapScale(
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => Navigator.of(context).maybePop(),
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: _navy,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.55),
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.arrow_back_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: _periwinkle,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(tier.icon, color: Colors.white, size: 22),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 108),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${tier.prettyName} plan',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Session · ${_titleCase(chefName)}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: _periwinkleMuted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -336,19 +394,27 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     VotingState votingState,
     List<Dish> eligible,
   ) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+    final isBothLocked =
+        votingState.isMainLocked && votingState.isSideLocked;
+    final mascotState = _isSpinning
+        ? MascotState.spinning
+        : isBothLocked
+            ? MascotState.locked
+            : MascotState.idle;
+
+    return Column(
+      children: [
+        _buildTopBar(tier, chefName, mascotState: mascotState),
+        Expanded(
+          child: SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   children: [
-                    _buildTopBar(tier, chefName),
-                    const Spacer(flex: 1),
-
                     // ---- MAIN COURSE SECTION ----
                     _buildCourseSection(
                       title: 'MAIN COURSE',
@@ -365,7 +431,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                           ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
 
                     // ---- SIDE DISH SECTION ----
                     _buildCourseSection(
@@ -385,31 +451,29 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                           ),
                     ),
 
-                    const Spacer(flex: 2),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 22),
                     const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.info_outline_rounded,
-                            size: 14, color: AppColors.textMuted),
+                            size: 15, color: _mutedText),
                         SizedBox(width: 6),
                         Flexible(
                           child: Text(
                             'Lock in both courses to finalize today\'s plan.',
-                            style: TextStyle(
-                                color: AppColors.textMuted, fontSize: 12.5),
+                            style: TextStyle(color: _mutedText, fontSize: 13),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
                   ],
                 ),
               ),
             ),
           ),
-        );
-      },
+          ),
+        ),
+      ],
     );
   }
 
@@ -424,11 +488,10 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
   }) {
     final canReroll = dish != null && !isLocked;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: AppColors.border),
+        color: _navy,
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -437,49 +500,101 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
             children: [
               _sectionHeader(title, icon),
               const Spacer(),
-              if (isLocked)
-                const AppBadge(
-                  label: 'Confirmed',
-                  color: AppColors.success,
-                  icon: Icons.check_rounded,
-                )
-              else if (_isSpinning)
-                const AppBadge(
-                  label: 'Spinning',
-                  color: AppColors.primary,
-                  icon: Icons.autorenew_rounded,
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.9, end: 1.0).animate(anim),
+                    child: child,
+                  ),
                 ),
+                child: isLocked
+                    ? const AppBadge(
+                        key: ValueKey<String>('confirmed'),
+                        label: 'Confirmed',
+                        color: AppColors.success,
+                        icon: Icons.check_rounded,
+                      )
+                    : _isSpinning
+                        ? const AppBadge(
+                            key: ValueKey<String>('spinning'),
+                            label: 'Spinning',
+                            color: _periwinkle,
+                            icon: Icons.autorenew_rounded,
+                          )
+                        : const SizedBox.shrink(key: ValueKey<String>('none')),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           DishCard(
             key: cardKey,
             dish: dish,
             isLocked: isLocked,
+            height: 118,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
             children: [
               if (canReroll)
                 Expanded(
-                  child: VoteButton(
-                    label: 'Reroll',
-                    icon: Icons.casino_outlined,
-                    onPressed: _isSpinning ? null : onReroll,
-                    height: 46,
+                  child: SmoothTapScale(
+                    enabled: !_isSpinning,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.65),
+                          width: 1.2,
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      onPressed: _isSpinning ? null : onReroll,
+                      icon: const Icon(Icons.casino_outlined, size: 18),
+                      label: const Text(
+                        'Reroll',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              if (canReroll) const SizedBox(width: 10),
+              if (canReroll) const SizedBox(width: 12),
               Expanded(
-                child: VoteButton(
-                  label: isLocked ? 'Unlock' : 'Lock In',
-                  icon: isLocked
-                      ? Icons.lock_open_rounded
-                      : Icons.lock_rounded,
-                  isFilled: !isLocked,
-                  onPressed:
-                      _isSpinning || dish == null ? null : onToggleLock,
-                  height: 46,
+                child: SmoothTapScale(
+                  enabled: !_isSpinning && dish != null,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor:
+                          isLocked ? const Color(0xFF2B2F52) : _periwinkle,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    onPressed:
+                        _isSpinning || dish == null ? null : onToggleLock,
+                    icon: Icon(
+                      isLocked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                      size: 18,
+                    ),
+                    label: Text(
+                      isLocked ? 'Unlock' : 'Lock In',
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -493,13 +608,13 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 18, color: AppColors.primary),
+        Icon(icon, size: 18, color: Colors.white),
         const SizedBox(width: 8),
         Text(
           _titleCase(title),
           style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 15,
+            color: Colors.white,
+            fontSize: 16,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -516,12 +631,20 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     String chefName,
     VotingState votingState,
   ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        children: [
-          _buildTopBar(tier, chefName),
-          const Spacer(flex: 2),
+    return Column(
+      children: [
+        _buildTopBar(tier, chefName, mascotState: MascotState.locked),
+        Expanded(
+          child: SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    children: [
+                      const Spacer(flex: 2),
 
           Container(
             padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
@@ -632,8 +755,14 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
           ),
 
           const SizedBox(height: 28),
-        ],
-      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -701,7 +830,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
   Widget _buildError(String message) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         child: AppCard(
           padding: const EdgeInsets.all(24),
           child: Column(
