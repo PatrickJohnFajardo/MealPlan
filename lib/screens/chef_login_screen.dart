@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/chef_account.dart';
+import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../widgets/login_flame_hero.dart';
 import '../widgets/smooth_motion.dart';
@@ -121,6 +122,10 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
 
     if (!mounted) return;
     setState(() => _isSigningIn = false);
+    ref.invalidate(allDishesStreamProvider);
+    ref.invalidate(todayAllMealPlansProvider);
+    ref.invalidate(mealPlanHistoryProvider);
+    ref.invalidate(notificationsStreamProvider);
     ref.read(clockInCompletedProvider.notifier).state = false;
     ref.read(activeChefProvider.notifier).state = chef;
   }
