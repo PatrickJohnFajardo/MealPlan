@@ -5,6 +5,7 @@ import '../models/meal_plan.dart';
 import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/flame_mascot.dart';
 import '../widgets/meal_loading_animation.dart';
 import '../widgets/smooth_motion.dart';
 import 'main_shell.dart';
@@ -126,17 +127,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Positioned(
-                    right: -6,
-                    bottom: -24,
+                  const Positioned(
+                    right: -20,
+                    bottom: -40,
                     child: IgnorePointer(
-                      child: FloatingMascot(
-                        child: Image.asset(
-                          'assets/images/mascot_flame.png',
-                          width: 132,
-                          height: 132,
-                          fit: BoxFit.contain,
-                        ),
+                      child: FlameMascot(
+                        size: 126,
+                        showGlow: false,
+                        peekIn: true,
                       ),
                     ),
                   ),

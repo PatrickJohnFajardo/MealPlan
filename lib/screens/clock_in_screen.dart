@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../providers/providers.dart';
 import '../services/time_in_service.dart';
+import '../widgets/flame_mascot.dart';
 import '../widgets/smooth_motion.dart';
 import 'calendar_screen.dart';
 
@@ -187,15 +188,14 @@ class _ClockInScreenState extends ConsumerState<ClockInScreen>
                                   );
                                 },
                                 child: Padding(
-                                  padding: const EdgeInsets.only(top: 38),
-                                  child: FloatingMascot(
-                                    amplitude: 5,
-                                    child: Image.asset(
-                                      'assets/images/mascot_flame.png',
-                                      width: 205,
-                                      height: 205,
-                                      fit: BoxFit.contain,
-                                    ),
+                                  padding: const EdgeInsets.only(top: 30),
+                                  child: FlameMascot(
+                                    assetPath: 'assets/images/mascot_clockin.png',
+                                    size: 195,
+                                    showGlow: true,
+                                    state: _submitting
+                                        ? MascotState.loading
+                                        : MascotState.idle,
                                   ),
                                 ),
                               ),

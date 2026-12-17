@@ -6,6 +6,7 @@ import '../models/plan_tier.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/flame_mascot.dart';
 import '../widgets/meal_loading_animation.dart';
 import '../widgets/smooth_motion.dart';
 import 'main_shell.dart';
@@ -197,18 +198,15 @@ class TierSelectionScreen extends ConsumerWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  // Mascot illustration anchored to bottom-right
-                  Positioned(
-                    right: -10,
-                    bottom: -24,
+                  // Animated FlameMascot anchored to bottom-right
+                  const Positioned(
+                    right: -24,
+                    bottom: -42,
                     child: IgnorePointer(
-                      child: FloatingMascot(
-                        child: Image.asset(
-                          'assets/images/mascot_flame.png',
-                          width: 148,
-                          height: 148,
-                          fit: BoxFit.contain,
-                        ),
+                      child: FlameMascot(
+                        size: 136,
+                        showGlow: false,
+                        peekIn: true,
                       ),
                     ),
                   ),

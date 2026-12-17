@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../widgets/smooth_motion.dart';
 import '../widgets/vote_button.dart';
 import 'chef_login_screen.dart';
+import 'clock_in_screen.dart';
 import 'main_shell.dart';
 
 /// Profile tab: shows the signed-in chef, admin chef management, and the log out action.
@@ -330,15 +332,13 @@ class ProfileScreen extends ConsumerWidget {
                       child: InkWell(
                         onTap: () async {
                           await ref.read(sessionServiceProvider).clearSession();
+                          try {
+                            await FirebaseAuth.instance.signOut();
+                          } catch (_) {}
+                          ref.read(clockInCompletedProvider.notifier).state =
+                              false;
                           ref.read(activeChefProvider.notifier).state = null;
                           ref.read(navIndexProvider.notifier).state = 0;
-                          if (context.mounted) {
-                            Navigator.of(context).pushReplacement(
-                              MaterialPageRoute(
-                                builder: (_) => const ChefLoginScreen(),
-                              ),
-                            );
-                          }
                         },
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 16),

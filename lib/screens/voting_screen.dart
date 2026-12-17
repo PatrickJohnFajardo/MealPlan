@@ -6,6 +6,7 @@ import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dish_card.dart';
+import '../widgets/flame_mascot.dart';
 import '../widgets/meal_loading_animation.dart';
 import '../widgets/smooth_motion.dart';
 import '../widgets/vote_button.dart';
@@ -190,7 +191,11 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
   static const _periwinkleMuted = Color(0xFF8E95B8);
   static const _mutedText = Color(0xFF6B708A);
 
-  Widget _buildTopBar(PlanTier tier, String chefName) {
+  Widget _buildTopBar(
+    PlanTier tier,
+    String chefName, {
+    MascotState mascotState = MascotState.idle,
+  }) {
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
       child: Container(
@@ -205,16 +210,14 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                 clipBehavior: Clip.none,
                 children: [
                   Positioned(
-                    right: -4,
-                    bottom: -24,
+                    right: -18,
+                    bottom: -38,
                     child: IgnorePointer(
-                      child: FloatingMascot(
-                        child: Image.asset(
-                          'assets/images/mascot_flame.png',
-                          width: 126,
-                          height: 126,
-                          fit: BoxFit.contain,
-                        ),
+                      child: FlameMascot(
+                        size: 120,
+                        showGlow: false,
+                        peekIn: true,
+                        state: mascotState,
                       ),
                     ),
                   ),
@@ -391,9 +394,17 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     VotingState votingState,
     List<Dish> eligible,
   ) {
+    final isBothLocked =
+        votingState.isMainLocked && votingState.isSideLocked;
+    final mascotState = _isSpinning
+        ? MascotState.spinning
+        : isBothLocked
+            ? MascotState.locked
+            : MascotState.idle;
+
     return Column(
       children: [
-        _buildTopBar(tier, chefName),
+        _buildTopBar(tier, chefName, mascotState: mascotState),
         Expanded(
           child: SafeArea(
             top: false,
@@ -622,7 +633,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
   ) {
     return Column(
       children: [
-        _buildTopBar(tier, chefName),
+        _buildTopBar(tier, chefName, mascotState: MascotState.locked),
         Expanded(
           child: SafeArea(
             top: false,

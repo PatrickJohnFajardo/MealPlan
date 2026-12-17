@@ -5,6 +5,7 @@ import '../models/dish.dart';
 import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/flame_mascot.dart';
 import '../widgets/meal_loading_animation.dart';
 import '../widgets/smooth_motion.dart';
 import 'main_shell.dart';
@@ -139,16 +140,16 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                 clipBehavior: Clip.none,
                 children: [
                   Positioned(
-                    right: -6,
-                    bottom: -24,
+                    right: -20,
+                    bottom: -40,
                     child: IgnorePointer(
-                      child: FloatingMascot(
-                        child: Image.asset(
-                          'assets/images/mascot_flame.png',
-                          width: 132,
-                          height: 132,
-                          fit: BoxFit.contain,
-                        ),
+                      child: FlameMascot(
+                        size: 126,
+                        showGlow: false,
+                        peekIn: true,
+                        state: _isImporting
+                            ? MascotState.loading
+                            : MascotState.idle,
                       ),
                     ),
                   ),
