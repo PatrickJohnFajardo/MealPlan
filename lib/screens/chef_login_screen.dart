@@ -264,13 +264,8 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
       return;
     }
     if (_enteredPin == _selectedChef!.pin) {
+      ref.read(clockInCompletedProvider.notifier).state = false;
       ref.read(activeChefProvider.notifier).state = _selectedChef;
-      await Future.delayed(const Duration(milliseconds: 200));
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const ClockInScreen()),
-        );
-      }
     } else {
       _shakeController.forward(from: 0.0);
       setState(() {

@@ -6,7 +6,10 @@ import '../providers/providers.dart';
 import '../services/time_in_service.dart';
 import '../widgets/smooth_motion.dart';
 import 'calendar_screen.dart';
-import 'main_shell.dart';
+
+/// Tracks whether the user has completed or skipped the post-login Clock-in screen
+/// during the current session.
+final clockInCompletedProvider = StateProvider<bool>((ref) => false);
 
 class ClockInScreen extends ConsumerStatefulWidget {
   const ClockInScreen({super.key});
@@ -92,16 +95,6 @@ class _ClockInScreenState extends ConsumerState<ClockInScreen>
   }
 
   void _goToHome({String? snackMessage, bool success = true}) {
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        pageBuilder: (_, __, ___) => const MainShell(),
-        transitionsBuilder: (_, animation, __, child) {
-          return FadeTransition(opacity: animation, child: child);
-        },
-        transitionDuration: const Duration(milliseconds: 260),
-      ),
-    );
-
     if (snackMessage != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -111,6 +104,7 @@ class _ClockInScreenState extends ConsumerState<ClockInScreen>
         ),
       );
     }
+    ref.read(clockInCompletedProvider.notifier).state = true;
   }
 
   @override
