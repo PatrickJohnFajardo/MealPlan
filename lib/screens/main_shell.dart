@@ -4,7 +4,6 @@ import '../models/app_notification.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../services/push_notification_service.dart';
-import '../services/time_in_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_bottom_nav.dart';
 import 'calendar_screen.dart';
@@ -33,21 +32,6 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell> {
   final Set<String> _seenNotificationIds = <String>{};
   bool _initialLoadDone = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final chef = ref.read(activeChefProvider);
-      if (mounted && chef != null) {
-        TimeInService.checkAndPromptTimeIn(
-          context,
-          chefId: chef.id,
-          chefName: chef.name,
-        );
-      }
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
