@@ -396,11 +396,8 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
   ) {
     final isBothLocked =
         votingState.isMainLocked && votingState.isSideLocked;
-    final mascotState = _isSpinning
-        ? MascotState.spinning
-        : isBothLocked
-            ? MascotState.locked
-            : MascotState.idle;
+    final mascotState =
+        isBothLocked ? MascotState.locked : MascotState.idle;
 
     return Column(
       children: [
