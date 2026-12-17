@@ -128,7 +128,9 @@ class DishCardState extends State<DishCard> with SingleTickerProviderStateMixin 
   Widget build(BuildContext context) {
     final effectiveDish = _displayedDish ?? widget.dish;
     final locked = widget.isLocked;
-    const radius = BorderRadius.all(Radius.circular(AppRadius.lg));
+    const radius = BorderRadius.all(Radius.circular(18));
+    const reelBg = Color(0xFF12142A);
+    const reelBorder = Color(0xFF333860);
 
     return GestureDetector(
       onTap: widget.onTap,
@@ -137,20 +139,14 @@ class DishCardState extends State<DishCard> with SingleTickerProviderStateMixin 
         width: double.infinity,
         height: widget.height,
         decoration: BoxDecoration(
-          color: locked ? AppColors.successSoft : AppColors.surface,
+          color: locked ? AppColors.successSoft : reelBg,
           borderRadius: radius,
           border: Border.all(
             color: locked
-                ? AppColors.success.withValues(alpha: 0.55)
-                : AppColors.border,
-            width: locked ? 1.5 : 1.0,
+                ? AppColors.success.withValues(alpha: 0.65)
+                : reelBorder,
+            width: locked ? 1.5 : 1.1,
           ),
-          boxShadow: locked
-              ? AppShadows.glow(AppColors.success)
-                  .map((s) => s.copyWith(
-                      color: AppColors.success.withValues(alpha: 0.18)))
-                  .toList()
-              : AppShadows.card,
         ),
         child: ClipRRect(
           borderRadius: radius,
@@ -210,14 +206,14 @@ class DishCardState extends State<DishCard> with SingleTickerProviderStateMixin 
               // Left Payline Notch
               Positioned(
                 left: 0,
-                top: (widget.height / 2) - 8,
+                top: (widget.height / 2) - 16,
                 child: _notch(left: true),
               ),
 
               // Right Payline Notch
               Positioned(
                 right: 0,
-                top: (widget.height / 2) - 8,
+                top: (widget.height / 2) - 16,
                 child: _notch(left: false),
               ),
 
@@ -240,7 +236,7 @@ class DishCardState extends State<DishCard> with SingleTickerProviderStateMixin 
   }
 
   Widget _fade(Alignment from) {
-    final base = widget.isLocked ? AppColors.successSoft : AppColors.surface;
+    final base = widget.isLocked ? AppColors.successSoft : const Color(0xFF12142A);
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -255,16 +251,22 @@ class DishCardState extends State<DishCard> with SingleTickerProviderStateMixin 
   }
 
   Widget _notch({required bool left}) {
-    final color = widget.isLocked ? AppColors.success : AppColors.primary;
+    final color = widget.isLocked ? AppColors.success : const Color(0xFF7C8BFF);
     return Container(
-      width: 4,
-      height: 16,
+      width: 18,
+      height: 32,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.7),
+        color: color,
         borderRadius: BorderRadius.horizontal(
-          left: left ? Radius.zero : const Radius.circular(4),
-          right: left ? const Radius.circular(4) : Radius.zero,
+          left: left ? Radius.zero : const Radius.circular(8),
+          right: left ? const Radius.circular(8) : Radius.zero,
         ),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        left ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+        color: Colors.white,
+        size: 16,
       ),
     );
   }

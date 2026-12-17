@@ -94,7 +94,9 @@ class _MainShellState extends ConsumerState<MainShell> {
     };
 
     return Scaffold(
-      backgroundColor: index == 0 ? Colors.white : AppColors.background,
+      backgroundColor: (index == 0 || index == 1 || index == 3)
+          ? Colors.white
+          : AppColors.background,
       extendBody: true,
       body: IndexedStack(
         index: stackIndex,
