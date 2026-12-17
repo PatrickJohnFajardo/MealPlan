@@ -7,24 +7,27 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class UserVote {
   final String userId;
   final String userName;
+  final String optionId;
   final String selectedDishId;
   final String selectedDishName;
-  final String selectedDishType; // 'dry' | 'soup'
+  final String selectedDishType; // 'dry' | 'soup' | 'poll'
   final DateTime votedAt;
 
   const UserVote({
     required this.userId,
     required this.userName,
+    String? optionId,
     required this.selectedDishId,
     required this.selectedDishName,
     required this.selectedDishType,
     required this.votedAt,
-  });
+  }) : optionId = optionId ?? selectedDishId;
 
   Map<String, dynamic> toFirestore() {
     return {
       'userId': userId,
       'userName': userName,
+      'optionId': optionId,
       'selectedDishId': selectedDishId,
       'selectedDishName': selectedDishName,
       'selectedDishType': selectedDishType,
@@ -39,10 +42,12 @@ class UserVote {
       return DateTime.now();
     }
 
+    final dishId = (data['selectedDishId'] as String?) ?? '';
     return UserVote(
       userId: (data['userId'] as String?) ?? id ?? '',
       userName: (data['userName'] as String?) ?? 'User',
-      selectedDishId: (data['selectedDishId'] as String?) ?? '',
+      optionId: (data['optionId'] as String?) ?? dishId,
+      selectedDishId: dishId,
       selectedDishName: (data['selectedDishName'] as String?) ?? '',
       selectedDishType: (data['selectedDishType'] as String?) ?? 'dry',
       votedAt: parseDate(data['votedAt']),

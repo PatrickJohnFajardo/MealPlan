@@ -1,8 +1,13 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meal_voter/models/attendance_record.dart';
 import 'package:meal_voter/models/chef_account.dart';
 import 'package:meal_voter/models/dish.dart';
 import 'package:meal_voter/models/meal_plan.dart';
+import 'package:meal_voter/models/meal_slot.dart';
 import 'package:meal_voter/models/plan_tier.dart';
+import 'package:meal_voter/models/poll_option.dart';
+import 'package:meal_voter/models/voting_session.dart';
 import 'package:meal_voter/providers/providers.dart';
 import 'package:meal_voter/services/filter_service.dart';
 import 'package:meal_voter/services/firestore_service.dart';
@@ -22,6 +27,7 @@ class FakeFirestoreService extends Fake implements FirestoreService {
   Future<void> deleteMealPlan({
     required String date,
     required PlanTier tier,
+    MealSlot mealSlot = MealSlot.lunch,
     String? docId,
   }) async {
     savedPlan = null;
@@ -40,6 +46,7 @@ class FakeFirestoreService extends Fake implements FirestoreService {
   Future<MealPlan?> getMealPlan({
     required String date,
     required PlanTier tier,
+    MealSlot mealSlot = MealSlot.lunch,
   }) async {
     return savedPlan;
   }
@@ -437,6 +444,257 @@ void main() {
       }, 'chef_2');
       expect(inactiveFromFirestore.isActive, isFalse);
       expect(inactiveFromFirestore.validateLoginEligibility(), isNotNull);
+    });
+  });
+
+  group('Spark Backend: Shift Attendance, Meal Slots & Majority Voting Tests', () {
+    test('AttendanceRecord shift eligibility for Lunch and Dinner', () {
+      final now = DateTime(2026, 12, 16, 8, 30);
+      final fullDay = AttendanceRecord(
+        chefId: 'chef_3',
+        chefName: 'Chef 3',
+        date: '2026-12-16',
+        shiftType: ShiftType.fullDay,
+        clockedInAt: now,
+        updatedAt: now,
+      );
+      final halfDayLunch = AttendanceRecord(
+        chefId: 'chef_2',
+        chefName: 'Jen',
+        date: '2026-12-16',
+        shiftType: ShiftType.halfDay,
+        halfDaySlot: MealSlot.lunch,
+        clockedInAt: now,
+        updatedAt: now,
+      );
+      final halfDayDinner = AttendanceRecord(
+        chefId: 'chef_4',
+        chefName: 'Chef 4',
+        date: '2026-12-16',
+        shiftType: ShiftType.halfDay,
+        halfDaySlot: MealSlot.dinner,
+        clockedInAt: now,
+        updatedAt: now,
+      );
+
+      expect(fullDay.isEligibleForSlot(MealSlot.lunch), isTrue);
+      expect(fullDay.isEligibleForSlot(MealSlot.dinner), isTrue);
+      expect(halfDayLunch.isEligibleForSlot(MealSlot.lunch), isTrue);
+      expect(halfDayLunch.isEligibleForSlot(MealSlot.dinner), isFalse);
+      expect(halfDayDinner.isEligibleForSlot(MealSlot.lunch), isFalse);
+      expect(halfDayDinner.isEligibleForSlot(MealSlot.dinner), isTrue);
+    });
+
+    test('VotingSession computes strict majority threshold and winner accurately', () {
+      expect(VotingSession.computeMajorityThreshold(1), 1);
+      expect(VotingSession.computeMajorityThreshold(2), 2);
+      expect(VotingSession.computeMajorityThreshold(3), 2);
+      expect(VotingSession.computeMajorityThreshold(4), 3);
+      expect(VotingSession.computeMajorityThreshold(5), 3);
+      expect(VotingSession.computeMajorityThreshold(6), 4);
+
+      final session = VotingSession(
+        date: '2026-12-16',
+        mealSlot: MealSlot.lunch,
+        tier: PlanTier.fastFood,
+        dryDish: const ShortlistDish(id: '1', name: 'Classic Cheeseburger'),
+        soupDish: const ShortlistDish(id: '2', name: 'Sinigang na Baboy'),
+        dryVotes: 3,
+        soupVotes: 2,
+        eligibleVoterCount: 6,
+        votingClosesAt: DateTime(2026, 12, 16, 10, 30),
+        createdBy: 'Chef 3',
+        createdAt: DateTime(2026, 12, 16, 8, 0),
+      );
+
+      expect(session.resolvedId, '2026-12-16_lunch_fastFood');
+      expect(session.majorityThreshold, 4);
+      expect(session.majorityWinnerType, isNull);
+      expect(session.isExpiredAt(DateTime(2026, 12, 16, 10, 0)), isFalse);
+      expect(session.isExpiredAt(DateTime(2026, 12, 16, 10, 30)), isTrue);
+
+      final majoritySession = VotingSession(
+        date: '2026-12-16',
+        mealSlot: MealSlot.lunch,
+        tier: PlanTier.fastFood,
+        dryDish: const ShortlistDish(id: '1', name: 'Classic Cheeseburger'),
+        soupDish: const ShortlistDish(id: '2', name: 'Sinigang na Baboy'),
+        dryVotes: 4,
+        soupVotes: 1,
+        eligibleVoterCount: 6,
+        createdBy: 'Chef 3',
+        createdAt: DateTime(2026, 12, 16, 8, 0),
+      );
+      expect(majoritySession.majorityWinnerType, 'dry');
+    });
+
+    test('MealPlan includes mealSlot, kitchenStatus, and lockSource', () {
+      final plan = MealPlan(
+        date: '2026-12-16',
+        mealSlot: MealSlot.dinner,
+        tier: PlanTier.premium,
+        mainDish: 'Beef Caldereta',
+        sideDish: 'Chop Suey',
+        chefName: 'Chef 3',
+        kitchenStatus: KitchenStatus.cooking,
+        lockSource: LockSource.majorityAutoLock,
+        lockedAt: DateTime(2026, 12, 16, 15, 33),
+      );
+
+      expect(plan.resolvedId, '2026-12-16_dinner_premium');
+      expect(plan.kitchenStatus.badgeLabel, 'In Progress');
+      expect(plan.kitchenStatus.headline, 'Your request is Cooking');
+      expect(plan.kitchenStatus.subtitleForSlot(plan.mealSlot),
+          'Dinner preparation is underway.');
+
+      final roundTripped = MealPlan.fromFirestore(
+        plan.toFirestore(),
+        id: plan.resolvedId,
+      );
+      expect(roundTripped.mealSlot, MealSlot.dinner);
+      expect(roundTripped.kitchenStatus, KitchenStatus.cooking);
+      expect(roundTripped.lockSource, LockSource.majorityAutoLock);
+    });
+  });
+
+  group('CHOMP Phase 2: Dual-Role Auth & View Mode Switcher Tests', () {
+    test('ChefAccount role helpers distinguish admin, chef, and voter', () {
+      const voter = ChefAccount(
+        id: 'user_9171234567',
+        name: 'Alex Santos',
+        phone: '9171234567',
+        pin: '4321',
+        role: 'voter',
+        firebaseUid: 'anon_uid_123',
+      );
+      const chef = ChefAccount(
+        id: 'chef_2',
+        name: 'Jen',
+        phone: '9072285409',
+        pin: '2222',
+        role: 'chef',
+      );
+
+      expect(voter.isVoter, isTrue);
+      expect(voter.isChefOrAdmin, isFalse);
+      expect(voter.roleDisplayLabel, 'User');
+
+      expect(chef.isVoter, isFalse);
+      expect(chef.isChefOrAdmin, isTrue);
+      expect(chef.roleDisplayLabel, 'Chef');
+
+      expect(ChefAccount.chef1.isChefOrAdmin, isTrue);
+      expect(ChefAccount.chef1.roleDisplayLabel, 'Admin');
+
+      final roundTripped = ChefAccount.fromFirestore(voter.toFirestore(), voter.id);
+      expect(roundTripped.role, 'voter');
+      expect(roundTripped.firebaseUid, 'anon_uid_123');
+      expect(roundTripped.isVoter, isTrue);
+    });
+
+    test('effectiveViewModeProvider locks voters to user mode and lets chefs switch', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      // Voter is always locked to user mode even if activeViewModeProvider is chef
+      container.read(activeChefProvider.notifier).state = const ChefAccount(
+        id: 'user_1',
+        name: 'Alex',
+        pin: '1234',
+        role: 'voter',
+      );
+      container.read(activeViewModeProvider.notifier).state = AppViewMode.chef;
+      expect(container.read(effectiveViewModeProvider), AppViewMode.user);
+
+      // Chef can switch freely between chef and user modes
+      container.read(activeChefProvider.notifier).state = ChefAccount.chef2;
+      expect(container.read(effectiveViewModeProvider), AppViewMode.chef);
+
+      container.read(activeViewModeProvider.notifier).state = AppViewMode.user;
+      expect(container.read(effectiveViewModeProvider), AppViewMode.user);
+    });
+  });
+
+  group('CHOMP Phase 3: Public Poll Option & Cutoff Resolution Tests', () {
+    test('PollOption normalizes dish names and round-trips Firestore map', () {
+      expect(PollOption.normalizeDishName('  Pork   Sinigang  '), 'pork sinigang');
+      expect(PollOption.normalizeDishName('SINIGANG'), 'sinigang');
+
+      final opt = PollOption(
+        id: 'opt_1',
+        dishName: 'Pork Sinigang',
+        dishId: 'dish_10',
+        requestedById: 'user_1',
+        requestedByName: 'Alex',
+        notes: 'Extra sour please',
+        voteCount: 3,
+        createdAt: DateTime(2026, 12, 17, 9, 30),
+      );
+      expect(opt.isFromMenu, isTrue);
+      expect(opt.isActive, isTrue);
+
+      final roundTripped = PollOption.fromFirestore(opt.toFirestore(), id: opt.id);
+      expect(roundTripped.dishName, 'Pork Sinigang');
+      expect(roundTripped.normalizedName, 'pork sinigang');
+      expect(roundTripped.dishId, 'dish_10');
+      expect(roundTripped.voteCount, 3);
+      expect(roundTripped.notes, 'Extra sour please');
+    });
+
+    test('PublicPollCutoffResolution detects majority, clear winner, ties, and ignores removed options', () {
+      final now = DateTime(2026, 12, 17, 10, 0);
+      final optA = PollOption(
+        id: 'a',
+        dishName: 'Adobo',
+        requestedById: 'u1',
+        requestedByName: 'Alex',
+        voteCount: 2,
+        createdAt: now,
+      );
+      final optB = PollOption(
+        id: 'b',
+        dishName: 'Sinigang',
+        requestedById: 'u2',
+        requestedByName: 'Bea',
+        voteCount: 3,
+        createdAt: now.add(const Duration(minutes: 1)),
+      );
+      final optRemoved = PollOption(
+        id: 'c',
+        dishName: 'Lechon',
+        requestedById: 'u3',
+        requestedByName: 'Carl',
+        voteCount: 5,
+        isRemovedByChef: true,
+        removedReason: 'No ingredients',
+        createdAt: now,
+      );
+
+      // Majority threshold = 3 -> Sinigang wins; removed Lechon is ignored
+      final majority = PublicPollCutoffResolution.findMajorityWinner(
+        [optA, optB, optRemoved],
+        3,
+      );
+      expect(majority?.id, 'b');
+
+      // Clear cutoff leader
+      final clear = PublicPollCutoffResolution.resolveAtCutoff([optA, optB, optRemoved]);
+      expect(clear.hasClearWinner, isTrue);
+      expect(clear.winner?.id, 'b');
+      expect(clear.isTie, isFalse);
+
+      // Tie at cutoff -> flagged for Chef tie-break
+      final optATied = optA.copyWith(voteCount: 3);
+      final tied = PublicPollCutoffResolution.resolveAtCutoff([optATied, optB, optRemoved]);
+      expect(tied.isTie, isTrue);
+      expect(tied.hasClearWinner, isFalse);
+      expect(tied.tiedOptions.map((o) => o.id).toList(), ['a', 'b']);
+
+      // Zero votes
+      final empty = PublicPollCutoffResolution.resolveAtCutoff([
+        optA.copyWith(voteCount: 0),
+      ]);
+      expect(empty.hasNoVotes, isTrue);
     });
   });
 }

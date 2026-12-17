@@ -165,11 +165,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                 height: 42,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFFF9100), Color(0xFFE65100)],
-                  ),
+                  gradient: AppGradients.flameHorizontal,
                   boxShadow: AppShadows.glow(AppColors.primary),
                 ),
                 alignment: Alignment.center,
@@ -205,7 +201,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
           TextField(
             onChanged: (val) => setState(() => _searchQuery = val),
             decoration: InputDecoration(
-              hintText: 'Search dishes or family (e.g. Adobo, Sinigang)…',
+              hintText: 'Search dishes (e.g. Adobo, Sinigang)…',
               hintStyle:
                   const TextStyle(color: AppColors.textMuted, fontSize: 13.5),
               prefixIcon: const Icon(Icons.search_rounded,
@@ -562,22 +558,6 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                             ),
                           ),
                         ),
-                      if (dish.protein.isNotEmpty)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceMuted,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            dish.protein,
-                            style: const TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 10,
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                 ],
@@ -702,8 +682,6 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
   Future<void> _openDishDialog(BuildContext context, {Dish? dish}) async {
     final isEditing = dish != null;
     final nameCtrl = TextEditingController(text: dish?.name ?? '');
-    final familyCtrl = TextEditingController(text: dish?.family ?? '');
-    final proteinCtrl = TextEditingController(text: dish?.protein ?? '');
     final styleCtrl = TextEditingController(text: dish?.cookingStyle ?? '');
     String category = dish?.category ?? 'Main';
     final Set<PlanTier> selectedTiers = dish != null
@@ -742,7 +720,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                       Text(
                         isEditing
                             ? 'Update dish details and tier assignments'
-                            : 'Enter the dish variation and lockout family',
+                            : 'Enter dish name, category, and tier assignments',
                         style: const TextStyle(
                             color: AppColors.textMuted, fontSize: 12.5),
                       ),
@@ -754,20 +732,6 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                         decoration: InputDecoration(
                           labelText: 'Dish Name *',
                           hintText: 'e.g. Adobo Baboy, Beef Caldereta',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                          ),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Family Field
-                      TextField(
-                        controller: familyCtrl,
-                        decoration: InputDecoration(
-                          labelText: 'Dish Family * (for 8-day lockout)',
-                          hintText: 'e.g. Adobo, Caldereta, Sinigang',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(AppRadius.md),
                           ),
@@ -887,39 +851,18 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Optional Protein & Cooking Style
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: proteinCtrl,
-                              decoration: InputDecoration(
-                                labelText: 'Protein (optional)',
-                                hintText: 'Pork, Chicken, Fish…',
-                                border: OutlineInputBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.md),
-                                ),
-                                isDense: true,
-                              ),
-                            ),
+                      // Optional Cooking Style
+                      TextField(
+                        controller: styleCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Cooking Style (optional)',
+                          hintText: 'Stew, Fried, Soup…',
+                          border: OutlineInputBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.md),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: styleCtrl,
-                              decoration: InputDecoration(
-                                labelText: 'Cooking Style (optional)',
-                                hintText: 'Stew, Fried, Soup…',
-                                border: OutlineInputBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.md),
-                                ),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                        ],
+                          isDense: true,
+                        ),
                       ),
                       const SizedBox(height: 24),
 
@@ -942,11 +885,12 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                             ),
                             onPressed: () async {
                               final name = nameCtrl.text.trim();
-                              final family = familyCtrl.text.trim();
                               if (name.isEmpty) return;
 
                               final effectiveFamily =
-                                  family.isEmpty ? name : family;
+                                  (dish != null && dish.family.isNotEmpty)
+                                      ? dish.family
+                                      : name;
 
                               final newDish = Dish(
                                 id: dish?.id ?? '',
@@ -954,7 +898,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                                 family: effectiveFamily,
                                 category: category,
                                 tiers: selectedTiers.toList(),
-                                protein: proteinCtrl.text.trim(),
+                                protein: '',
                                 cookingStyle: styleCtrl.text.trim(),
                                 isActive: isActive,
                                 isSaucy:

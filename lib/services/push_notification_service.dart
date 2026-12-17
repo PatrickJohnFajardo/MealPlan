@@ -28,8 +28,8 @@ class PushNotificationService {
       defaultActionName: 'Open notification',
     );
     const windowsSettings = WindowsInitializationSettings(
-      appName: 'Foodie',
-      appUserModelId: 'com.foodie.mealvoter',
+      appName: 'CHOMP',
+      appUserModelId: 'com.chomp.mealvoter',
       guid: '8a4e93f0-5a2d-4c8a-9b2a-1d3f5e7a9c01',
     );
 

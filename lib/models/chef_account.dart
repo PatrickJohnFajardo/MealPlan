@@ -6,6 +6,11 @@ class ChefAccount {
   final String password;
   final bool isAdmin;
   final bool isActive;
+  final String householdId;
+  final String householdName;
+  final String role; // 'admin' | 'chef' | 'voter'
+  final bool pushNotificationsEnabled;
+  final String firebaseUid;
 
   const ChefAccount({
     required this.id,
@@ -15,7 +20,39 @@ class ChefAccount {
     this.password = '',
     this.isAdmin = false,
     this.isActive = true,
+    this.householdId = 'dish_family',
+    this.householdName = 'Dish Family',
+    this.role = 'chef',
+    this.pushNotificationsEnabled = true,
+    this.firebaseUid = '',
   });
+
+  /// True for Kitchen Chefs and Administrators (eligible for Chef Console + Role Switcher).
+  bool get isChefOrAdmin =>
+      isAdmin || role == 'admin' || role == 'chef';
+
+  /// True for standard food-requesting / voting Users.
+  bool get isVoter => !isChefOrAdmin;
+
+  /// Human-readable badge label for Profile and headers.
+  String get roleDisplayLabel {
+    if (isAdmin || role == 'admin') return 'Admin';
+    if (role == 'chef') return 'Chef';
+    return 'User';
+  }
+
+  /// Short 2-character badge label (e.g. "CHEF 3" -> "C3", "VIP Scale" -> "VS").
+  String get initials {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return 'U';
+    final parts = trimmed.split(RegExp(r'\s+'));
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    return trimmed.length >= 2
+        ? trimmed.substring(0, 2).toUpperCase()
+        : trimmed[0].toUpperCase();
+  }
 
   static const chef1 = ChefAccount(
     id: 'chef_1',
@@ -25,6 +62,7 @@ class ChefAccount {
     password: '',
     isAdmin: true,
     isActive: true,
+    role: 'admin',
   );
 
   static const chef2 = ChefAccount(
@@ -97,6 +135,11 @@ class ChefAccount {
     String? password,
     bool? isAdmin,
     bool? isActive,
+    String? householdId,
+    String? householdName,
+    String? role,
+    bool? pushNotificationsEnabled,
+    String? firebaseUid,
   }) {
     return ChefAccount(
       id: id ?? this.id,
@@ -106,6 +149,12 @@ class ChefAccount {
       password: password ?? this.password,
       isAdmin: isAdmin ?? this.isAdmin,
       isActive: isActive ?? this.isActive,
+      householdId: householdId ?? this.householdId,
+      householdName: householdName ?? this.householdName,
+      role: role ?? this.role,
+      pushNotificationsEnabled:
+          pushNotificationsEnabled ?? this.pushNotificationsEnabled,
+      firebaseUid: firebaseUid ?? this.firebaseUid,
     );
   }
 
@@ -118,6 +167,11 @@ class ChefAccount {
       'password': password,
       'isAdmin': isAdmin,
       'isActive': isActive,
+      'householdId': householdId,
+      'householdName': householdName,
+      'role': isAdmin ? 'admin' : role,
+      'pushNotificationsEnabled': pushNotificationsEnabled,
+      if (firebaseUid.isNotEmpty) 'firebaseUid': firebaseUid,
     };
   }
 
@@ -131,14 +185,21 @@ class ChefAccount {
         (resolvedId == 'chef_2' && resolvedName.isEmpty)) {
       resolvedName = chef2.name;
     }
+    final resolvedIsAdmin = data['isAdmin'] as bool? ?? (resolvedId == 'chef_1');
     return ChefAccount(
       id: resolvedId,
       name: resolvedName,
       phone: data['phone']?.toString() ?? '',
       pin: data['pin']?.toString() ?? '1111',
       password: data['password']?.toString() ?? '',
-      isAdmin: data['isAdmin'] as bool? ?? (resolvedId == 'chef_1'),
+      isAdmin: resolvedIsAdmin,
       isActive: data['isActive'] as bool? ?? true,
+      householdId: (data['householdId'] as String?) ?? 'dish_family',
+      householdName: (data['householdName'] as String?) ?? 'Dish Family',
+      role: (data['role'] as String?) ?? (resolvedIsAdmin ? 'admin' : 'chef'),
+      pushNotificationsEnabled:
+          data['pushNotificationsEnabled'] as bool? ?? true,
+      firebaseUid: (data['firebaseUid'] as String?) ?? '',
     );
   }
 }

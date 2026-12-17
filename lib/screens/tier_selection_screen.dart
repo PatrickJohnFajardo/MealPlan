@@ -1,347 +1,619 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:model_viewer_plus/model_viewer_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../models/meal_plan.dart';
+import '../models/meal_slot.dart';
 import '../models/plan_tier.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/chomp_brand.dart';
 import '../widgets/meal_loading_animation.dart';
+import '../widgets/request_food_sheet.dart';
 import 'main_shell.dart';
 import 'notification_screen.dart';
-import 'voting_screen.dart';
+import 'public_poll_screen.dart';
 
-class TierSelectionScreen extends ConsumerWidget {
+/// CHOMP Home screen matching the Figma layout:
+/// - White rounded hero header with date pill, notifications, avatar badge,
+///   dynamic Lunch/Dinner prompt, and peeking CHOMP flame mascot.
+/// - Deep `#161933` body with `Fast Food`, `Standard`, and `Premium` tier cards
+///   (auto-synced with locked winning meals), active Kitchen Status card, and
+///   `Lunch` / `Dinner` slot switcher.
+class TierSelectionScreen extends ConsumerStatefulWidget {
   const TierSelectionScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TierSelectionScreen> createState() =>
+      _TierSelectionScreenState();
+}
+
+class _TierSelectionScreenState extends ConsumerState<TierSelectionScreen> {
+  bool _updatingKitchen = false;
+
+  Future<void> _advanceKitchenStatus(MealPlan plan, KitchenStatus next) async {
+    setState(() => _updatingKitchen = true);
+    try {
+      await ref.read(firestoreServiceProvider).updateKitchenStatus(
+            date: plan.date,
+            tier: plan.tier,
+            mealSlot: plan.mealSlot,
+            docId: plan.resolvedId,
+            status: next,
+          );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not update status: $e'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updatingKitchen = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Open Request Food sheet when the center "+" button is tapped in User mode
+    ref.listen<int>(requestFoodTriggerProvider, (prev, next) {
+      if (prev != null && next > prev && mounted) {
+        showRequestFoodSheet(context);
+      }
+    });
+
     final plansAsync = ref.watch(todayAllMealPlansProvider);
-    final todayFormatted = DateFormat('EEEE, MMM d').format(DateTime.now());
+    final mealSlot = ref.watch(selectedMealSlotProvider);
+    final viewMode = ref.watch(effectiveViewModeProvider);
+    final isChefMode = viewMode == AppViewMode.chef;
+    final account = ref.watch(activeChefProvider);
+    final todayFormatted =
+        DateFormat('EEEE, MMM d, yyyy').format(DateTime.now());
 
     return Scaffold(
-      body: AppBackground(
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20.0, vertical: 20.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Top nav bar: 3D burger on left, notification bell & user avatar on right
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        // Static 3D burger (no rotation / gestures)
-                        SizedBox(
-                          width: 56,
-                          height: 56,
-                          child: IgnorePointer(
-                            child: ModelViewer(
-                              src: kIsWeb
-                                  ? 'models/foodie_model.glb'
-                                  : 'assets/images/438b5714-5600-4eef-b364-03f11e3a7fb8.glb',
-                              alt: 'Foodie 3D Burger',
-                              ar: false,
-                              autoRotate: false,
-                              cameraControls: false,
-                              disableZoom: true,
-                              backgroundColor: Colors.transparent,
+      backgroundColor: AppColors.background,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: CustomScrollView(
+            slivers: [
+              // ---------------------------------------------------------------
+              // White CHOMP Hero Header (Figma Top Card)
+              // ---------------------------------------------------------------
+              SliverToBoxAdapter(
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(32),
+                  ),
+                  child: Container(
+                    color: AppColors.heroSurface,
+                    child: SafeArea(
+                      bottom: false,
+                      child: Stack(
+                        children: [
+                          // Peeking CHOMP mascot in bottom-right
+                          const Positioned(
+                            right: -10,
+                            bottom: -14,
+                            child: IgnorePointer(
+                              child: ChompMascot(size: 132),
                             ),
                           ),
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildNotificationBell(context, ref),
-                            const SizedBox(width: 10),
-                            _buildUserCircleButton(ref),
-                          ],
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 28),
-
-                    // Header
-                    Row(
-                      children: [
-                        const Icon(Icons.calendar_today_rounded,
-                            size: 14, color: AppColors.primary),
-                        const SizedBox(width: 6),
-                        Text(
-                          todayFormatted,
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'What Meal Dish for today?',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.8,
-                      ),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // Tier list
-                    Expanded(
-                      child: plansAsync.when(
-                        data: (planMap) {
-                          return ListView(
-                            padding: const EdgeInsets.only(bottom: 24),
-                            children: [
-                              for (final tier in const [
-                                PlanTier.fastFood,
-                                PlanTier.standard,
-                                PlanTier.premium,
-                              ]) ...[
-                                _buildTierCard(
-                                  context,
-                                  ref,
-                                  tier: tier,
-                                  plan: planMap[tier],
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                            ],
-                          );
-                        },
-                        loading: () => const Center(
-                          child: MealLoadingAnimation(
-                            message: 'CHECKING PLANS',
-                            width: 150,
-                            height: 95,
-                          ),
-                        ),
-                        error: (err, _) => Center(
-                          child: AppCard(
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
                             child: Column(
-                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Container(
-                                  width: 48,
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.dangerSoft,
-                                    borderRadius:
-                                        BorderRadius.circular(AppRadius.md),
-                                  ),
-                                  child: const Icon(Icons.error_outline_rounded,
-                                      color: AppColors.danger),
+                                // Top bar: Date pill + Bell + Avatar
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 9,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: AppColors.heroBorder,
+                                          width: 1.2,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.calendar_today_outlined,
+                                            size: 14,
+                                            color: AppColors.topFlame,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            todayFormatted,
+                                            style: const TextStyle(
+                                              color: AppColors.heroTextPrimary,
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _buildNotificationBell(context, ref),
+                                        const SizedBox(width: 10),
+                                        _buildUserCircleButton(ref),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 14),
-                                const Text(
-                                  'Couldn\'t load plans',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  '$err',
-                                  style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 13),
-                                  textAlign: TextAlign.center,
-                                ),
-                                const SizedBox(height: 16),
-                                FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: AppColors.primary,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(AppRadius.md),
+
+                                const SizedBox(height: 22),
+
+                                // Headline
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 92),
+                                  child: Text(
+                                    isChefMode
+                                        ? 'What will you\ncook for ${mealSlot.displayName}?'
+                                        : 'What are you\ncraving for ${mealSlot.displayName}?',
+                                    style: const TextStyle(
+                                      color: AppColors.heroTextPrimary,
+                                      fontSize: 28,
+                                      height: 1.15,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.7,
                                     ),
                                   ),
-                                  onPressed: () {
-                                    ref.invalidate(todayAllMealPlansProvider);
-                                  },
-                                  icon: const Icon(Icons.refresh_rounded,
-                                      size: 18),
-                                  label: const Text('Retry'),
                                 ),
+
+                                const SizedBox(height: 10),
+
+                                // Subtitle
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 110),
+                                  child: Text(
+                                    isChefMode
+                                        ? 'Track your active kitchen request or switch meal slots below.'
+                                        : 'Vote on today\'s public poll or request a dish for the kitchen.',
+                                    style: const TextStyle(
+                                      color: AppColors.heroTextSecondary,
+                                      fontSize: 13.5,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ),
+
+                                // Quick Chef <-> User switcher pill for Chefs/Admins
+                                if (account != null &&
+                                    account.isChefOrAdmin) ...[
+                                  const SizedBox(height: 14),
+                                  GestureDetector(
+                                    onTap: () {
+                                      ref
+                                          .read(activeViewModeProvider.notifier)
+                                          .state = isChefMode
+                                          ? AppViewMode.user
+                                          : AppViewMode.chef;
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.midFlame
+                                            .withValues(alpha: 0.12),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: AppColors.topFlame
+                                              .withValues(alpha: 0.5),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            isChefMode
+                                                ? Icons.restaurant_rounded
+                                                : Icons.how_to_vote_rounded,
+                                            size: 13,
+                                            color: AppColors.midFlame,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            isChefMode
+                                                ? 'Chef Mode • Switch to User'
+                                                : 'User Mode • Switch to Chef',
+                                            style: const TextStyle(
+                                              color: AppColors.midFlame,
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // ---------------------------------------------------------------
+              // Deep Navy Body: Tier Cards + Kitchen Status + Meal Slot Switcher
+              // ---------------------------------------------------------------
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                sliver: SliverToBoxAdapter(
+                  child: plansAsync.when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 48),
+                      child: Center(
+                        child: MealLoadingAnimation(
+                          message: 'CHECKING PLANS',
+                          width: 150,
+                          height: 95,
                         ),
                       ),
                     ),
-                  ],
+                    error: (err, _) => AppCard(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.error_outline_rounded,
+                            color: AppColors.danger,
+                            size: 36,
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'Couldn\'t load plans',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '$err',
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12.5,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton.icon(
+                            onPressed: () =>
+                                ref.invalidate(todayAllMealPlansProvider),
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    data: (planMap) {
+                      final activePlan = _resolveActiveLockedPlan(planMap);
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final tier in const [
+                            PlanTier.fastFood,
+                            PlanTier.standard,
+                            PlanTier.premium,
+                          ]) ...[
+                            _buildTierCard(
+                              context,
+                              tier: tier,
+                              plan: planMap[tier],
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+
+                          const SizedBox(height: 8),
+
+                          // Active Kitchen Status Card (Exact Figma card)
+                          _buildKitchenStatusCard(
+                            context,
+                            plan: activePlan,
+                            mealSlot: mealSlot,
+                            isChefMode: isChefMode,
+                          ),
+
+                          const SizedBox(height: 22),
+
+                          // Choose Meal Slot (Lunch / Dinner)
+                          const Text(
+                            'Choose Meal Slot',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _MealSlotTile(
+                                  slot: MealSlot.lunch,
+                                  icon: Icons.wb_sunny_outlined,
+                                  selected: mealSlot == MealSlot.lunch,
+                                  onTap: () => ref
+                                      .read(selectedMealSlotProvider.notifier)
+                                      .state = MealSlot.lunch,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: _MealSlotTile(
+                                  slot: MealSlot.dinner,
+                                  icon: Icons.bakery_dining_outlined,
+                                  selected: mealSlot == MealSlot.dinner,
+                                  onTap: () => ref
+                                      .read(selectedMealSlotProvider.notifier)
+                                      .state = MealSlot.dinner,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _buildUserCircleButton(WidgetRef ref) {
-    final chef = ref.watch(activeChefProvider);
-    final name = chef == null ? 'Chef' : _titleCase(chef.name);
-    final initials = name
-        .split(' ')
-        .where((p) => p.isNotEmpty)
-        .map((p) => p[0])
-        .take(2)
-        .join()
-        .toUpperCase();
-
-    return Tooltip(
-      message: '$name · Profile',
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: () => ref.read(navIndexProvider.notifier).state = 4,
-          child: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              gradient: AppGradients.primary,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.18),
-                width: 1.5,
-              ),
-              boxShadow: AppShadows.glow(AppColors.primary),
-            ),
-            alignment: Alignment.center,
-            child: chef != null && initials.isNotEmpty
-                ? Text(
-                    initials,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                    ),
-                  )
-                : const Icon(
-                    Icons.person_rounded,
-                    color: Colors.white,
-                    size: 22,
-                  ),
-          ),
-        ),
-      ),
-    );
+  MealPlan? _resolveActiveLockedPlan(Map<PlanTier, MealPlan?> planMap) {
+    final locked = planMap.values.whereType<MealPlan>().toList();
+    if (locked.isEmpty) return null;
+    locked.sort((a, b) => b.lockedAt.compareTo(a.lockedAt));
+    return locked.first;
   }
 
   Widget _buildTierCard(
-    BuildContext context,
-    WidgetRef ref, {
+    BuildContext context, {
     required PlanTier tier,
     required MealPlan? plan,
   }) {
-    final isLocked = plan != null;
-    final accent = tier.accent;
+    final hasLocked = plan != null;
 
-    return AppCard(
-      padding: const EdgeInsets.all(18),
+    return GestureDetector(
       onTap: () {
         ref.read(selectedTierProvider.notifier).state = tier;
-        Navigator.of(context)
-            .push(
-          MaterialPageRoute(
-            builder: (_) => VotingScreen(initialTier: tier),
-          ),
-        )
-            .then((_) {
-          ref.invalidate(todayAllMealPlansProvider);
-        });
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => PublicPollScreen(tier: tier)),
+        );
       },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: hasLocked ? AppColors.topFlame : AppColors.border,
+            width: hasLocked ? 1.5 : 1.1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.topFlame,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(
+                tier.icon,
+                color: AppColors.deepNavy,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tier.prettyName,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    hasLocked
+                        ? '${plan.mainDish} • Locked in'
+                        : 'No meal locked in yet',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color:
+                          hasLocked ? AppColors.success : AppColors.textMuted,
+                      fontSize: 12.5,
+                      fontWeight:
+                          hasLocked ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.arrow_forward_rounded,
+              color: AppColors.topFlame,
+              size: 20,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKitchenStatusCard(
+    BuildContext context, {
+    required MealPlan? plan,
+    required MealSlot mealSlot,
+    required bool isChefMode,
+  }) {
+    final status = plan?.kitchenStatus ?? KitchenStatus.pending;
+    final KitchenStatus? nextStatus = plan == null
+        ? null
+        : switch (status) {
+            KitchenStatus.pending => KitchenStatus.cooking,
+            KitchenStatus.cooking => KitchenStatus.ready,
+            KitchenStatus.ready => KitchenStatus.served,
+            KitchenStatus.served => null,
+          };
+
+    final nextLabel = switch (status) {
+      KitchenStatus.pending => 'Start Cooking',
+      KitchenStatus.cooking => 'Mark Ready',
+      KitchenStatus.ready => 'Mark Served',
+      KitchenStatus.served => 'Served',
+    };
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border, width: 1.2),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  color: plan == null
+                      ? AppColors.surfaceMuted
+                      : AppColors.topFlame,
+                  borderRadius: BorderRadius.circular(999),
                 ),
-                child: Icon(tier.icon, color: accent, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      tier.prettyName,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Icon(
+                      Icons.soup_kitchen_rounded,
+                      size: 13,
+                      color: plan == null
+                          ? AppColors.textMuted
+                          : AppColors.deepNavy,
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(width: 5),
                     Text(
-                      isLocked
-                          ? 'Planned by ${_titleCase(plan.chefName)}'
-                          : 'No meal locked in yet',
-                      style: const TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 12.5,
+                      plan == null ? 'Waiting for Poll' : status.badgeLabel,
+                      style: TextStyle(
+                        color: plan == null
+                            ? AppColors.textMuted
+                            : AppColors.deepNavy,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.25),
-                    width: 1,
+              if (plan != null) ...[
+                const Spacer(),
+                Flexible(
+                  child: Text(
+                    plan.mainDish,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.topFlame,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                child: const Icon(
-                  Icons.arrow_forward_rounded,
-                  color: AppColors.primary,
-                  size: 18,
-                ),
-              ),
+              ],
             ],
           ),
-          if (isLocked) ...[
+          const SizedBox(height: 12),
+          Text(
+            plan == null
+                ? 'No ${mealSlot.displayName} meal locked yet'
+                : status.headline,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            plan == null
+                ? (isChefMode
+                    ? 'Meals auto-lock here once users vote on a public poll.'
+                    : 'Tap any tier above to vote or request a dish.')
+                : status.subtitleForSlot(plan.mealSlot),
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 12.5,
+            ),
+          ),
+          if (isChefMode && plan != null && nextStatus != null) ...[
             const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Column(
-                children: [
-                  _dishRow('Main', plan.mainDish, accent),
-                  const SizedBox(height: 8),
-                  _dishRow('Side', plan.sideDishDisplay, accent),
-                ],
+            SizedBox(
+              height: 40,
+              child: FilledButton.icon(
+                onPressed: _updatingKitchen
+                    ? null
+                    : () => _advanceKitchenStatus(plan, nextStatus),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.midFlame,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: _updatingKitchen
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.play_arrow_rounded, size: 18),
+                label: Text(
+                  nextLabel,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
           ],
@@ -350,111 +622,131 @@ class TierSelectionScreen extends ConsumerWidget {
     );
   }
 
-  Widget _dishRow(String label, String value, Color accent) {
-    return Row(
-      children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 10),
-        SizedBox(
-          width: 40,
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            _titleCase(value),
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  static String _titleCase(String s) {
-    if (s.toUpperCase() == 'VIP SCALE' || s.toUpperCase() == 'CHEF 1') {
-      return 'VIP Scale';
-    }
-    if (s.toUpperCase() == 'CHEF 2') return 'Jen';
-    return s
-        .toLowerCase()
-        .split(' ')
-        .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1))
-        .join(' ');
-  }
-
   Widget _buildNotificationBell(BuildContext context, WidgetRef ref) {
-    final hasUnread = ref.watch(hasUnreadNotificationsProvider);
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      splashColor: const Color(0xFFFF7A00).withValues(alpha: 0.20),
-      highlightColor: const Color(0xFFFF9100).withValues(alpha: 0.10),
-      onTap: () => NotificationScreen.open(context),
-      child: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: const Color(0xFF161519),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.10),
-            width: 1.0,
+    final unreadCount = ref.watch(unreadNotificationCountProvider);
+    return GestureDetector(
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const NotificationScreen()),
+        );
+      },
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.heroBorder, width: 1.2),
+            ),
+            child: const Icon(
+              Icons.notifications_none_rounded,
+              color: AppColors.heroTextPrimary,
+              size: 20,
+            ),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.25),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            const Icon(
-              Icons.notifications_outlined,
-              color: AppColors.textPrimary,
-              size: 22,
-            ),
-            if (hasUnread)
-              Positioned(
-                top: 9,
-                right: 9,
-                child: Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFFEF4444),
-                    border: Border.all(
-                      color: const Color(0xFF161519),
-                      width: 1.5,
-                    ),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x99EF4444),
-                        blurRadius: 6,
-                        spreadRadius: 1,
-                      ),
-                    ],
+          if (unreadCount > 0)
+            Positioned(
+              right: -2,
+              top: -2,
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: const BoxDecoration(
+                  color: AppColors.danger,
+                  shape: BoxShape.circle,
+                ),
+                constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                alignment: Alignment.center,
+                child: Text(
+                  unreadCount > 9 ? '9+' : '$unreadCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUserCircleButton(WidgetRef ref) {
+    final chef = ref.watch(activeChefProvider);
+    final initials = chef?.initials ?? 'U';
+    return GestureDetector(
+      onTap: () => ref.read(navIndexProvider.notifier).state = 4,
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: const BoxDecoration(
+          color: AppColors.topFlame,
+          shape: BoxShape.circle,
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          initials,
+          style: const TextStyle(
+            color: AppColors.deepNavy,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MealSlotTile extends StatelessWidget {
+  final MealSlot slot;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _MealSlotTile({
+    required this.slot,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 22),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.midFlame.withValues(alpha: 0.22)
+              : AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected ? AppColors.topFlame : AppColors.border,
+            width: selected ? 1.8 : 1.1,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 26,
+              color: selected ? Colors.white : AppColors.topFlame,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              slot.displayName,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 14.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
           ],
         ),
       ),

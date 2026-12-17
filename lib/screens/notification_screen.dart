@@ -44,11 +44,11 @@ class NotificationScreen extends ConsumerWidget {
   Color _tierColor(PlanTier tier) {
     switch (tier) {
       case PlanTier.fastFood:
-        return const Color(0xFFFF7A00);
+        return AppColors.topFlame;
       case PlanTier.standard:
-        return const Color(0xFF3B82F6);
+        return AppColors.midFlame;
       case PlanTier.premium:
-        return const Color(0xFFA855F7);
+        return AppColors.tongue;
     }
   }
 
@@ -76,10 +76,10 @@ class NotificationScreen extends ConsumerWidget {
     });
 
     return Scaffold(
-      backgroundColor: const Color(0xFF070607),
+      backgroundColor: AppColors.background,
       body: Stack(
         children: [
-          // Ambient warm top glow gradient
+          // Ambient CHOMP indigo top glow gradient
           Positioned(
             top: 0,
             left: 0,
@@ -92,8 +92,8 @@ class NotificationScreen extends ConsumerWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      const Color(0xFFE65100).withValues(alpha: 0.28),
-                      const Color(0xFFBF360C).withValues(alpha: 0.12),
+                      AppColors.baseFlame.withValues(alpha: 0.30),
+                      AppColors.midFlame.withValues(alpha: 0.12),
                       Colors.transparent,
                     ],
                   ),
@@ -117,17 +117,17 @@ class NotificationScreen extends ConsumerWidget {
                         onTap: () => Navigator.of(context).pop(),
                         borderRadius: BorderRadius.circular(14),
                         splashColor:
-                            const Color(0xFFFF7A00).withValues(alpha: 0.25),
+                            AppColors.midFlame.withValues(alpha: 0.25),
                         highlightColor:
-                            const Color(0xFFFF9100).withValues(alpha: 0.15),
+                            AppColors.topFlame.withValues(alpha: 0.15),
                         child: Container(
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF161519),
+                            color: AppColors.surface,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.12),
+                              color: AppColors.border,
                               width: 1.0,
                             ),
                             boxShadow: [
@@ -422,7 +422,7 @@ class NotificationScreen extends ConsumerWidget {
                                                 const Icon(
                                                   Icons.access_time_rounded,
                                                   size: 14,
-                                                  color: Color(0xFFFF9100),
+                                                  color: AppColors.topFlame,
                                                 ),
                                                 const SizedBox(width: 7),
                                                 Text(

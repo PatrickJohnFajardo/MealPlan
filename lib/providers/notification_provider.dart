@@ -110,7 +110,8 @@ final readNotificationIdsProvider =
   return ReadNotificationsNotifier();
 });
 
-/// Realtime stream of notifications derived from locked-in meal plans.
+/// Realtime stream of notifications from the `notifications` Firestore collection
+/// (falls back to recent `winning_meals` if no notification docs exist yet).
 final notificationsStreamProvider =
     StreamProvider<List<AppNotification>>((ref) async* {
   try {
@@ -118,13 +119,29 @@ final notificationsStreamProvider =
   } catch (_) {}
 
   final firestore = ref.read(firestoreServiceProvider);
+  final activeChef = ref.watch(activeChefProvider);
+  final householdId = activeChef?.householdId ?? 'dish_family';
 
-  yield* firestore.streamRecentMealPlans(limit: 40).map((plans) {
+  yield* firestore
+      .streamRecentNotifications(
+        householdId: householdId,
+        window: const Duration(days: 30),
+      )
+      .asyncMap((notifs) async {
+    if (notifs.isNotEmpty) return notifs;
+    final plans = await firestore.streamRecentMealPlans(limit: 40).first;
     return plans.map((plan) {
-      final id = 'locked_${plan.date}_${plan.tier.name}';
+      final id = 'locked_${plan.resolvedId}';
       return AppNotification(
         id: id,
-        title: '${plan.tier.displayName} Meal Plan Locked',
+        type: 'meal_locked',
+        title: '${plan.tier.displayName} ${plan.mealSlot.displayName} Locked',
+        body: plan.hasSide
+            ? '${plan.mainDish} + ${plan.sideDish}'
+            : plan.mainDish,
+        householdId: plan.householdId,
+        date: plan.date,
+        mealSlot: plan.mealSlot,
         tier: plan.tier,
         mainDish: plan.mainDish,
         sideDish: plan.sideDish,

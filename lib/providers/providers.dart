@@ -1,9 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/attendance_record.dart';
 import '../models/chef_account.dart';
 import '../models/dish.dart';
 import '../models/meal_plan.dart';
+import '../models/meal_slot.dart';
 import '../models/plan_tier.dart';
+import '../models/poll_option.dart';
+import '../models/user_vote.dart';
+import '../models/voting_session.dart';
 import '../services/auth_service.dart';
 import '../services/filter_service.dart';
 import '../services/firestore_service.dart';
@@ -26,8 +31,26 @@ final filterServiceProvider =
 // Chef Session & Tier Navigation State
 // -----------------------------------------------------------------------------
 
-/// Active logged-in Chef account (Chef 1 or Chef 2)
+/// Active logged-in account (Admin, Chef, or User/Voter)
 final activeChefProvider = StateProvider<ChefAccount?>((ref) => null);
+
+/// Active UI mode in the unified CHOMP app.
+enum AppViewMode { chef, user }
+
+/// Selected view mode for Chef/Admin accounts (defaults to Chef Console).
+final activeViewModeProvider =
+    StateProvider<AppViewMode>((ref) => AppViewMode.chef);
+
+/// Effective view mode enforced across the app:
+/// - `voter` accounts are always locked to [AppViewMode.user].
+/// - `chef` / `admin` accounts follow [activeViewModeProvider].
+final effectiveViewModeProvider = Provider<AppViewMode>((ref) {
+  final account = ref.watch(activeChefProvider);
+  if (account == null || account.isVoter) {
+    return AppViewMode.user;
+  }
+  return ref.watch(activeViewModeProvider);
+});
 
 /// Live stream of all chef accounts in Firestore (used by Manage Chefs)
 final allChefsStreamProvider = StreamProvider<List<ChefAccount>>((ref) async* {
@@ -38,8 +61,11 @@ final allChefsStreamProvider = StreamProvider<List<ChefAccount>>((ref) async* {
   yield* firestoreService.streamChefs();
 });
 
-/// Currently selected tier ("Jen", "Standard", "Premium")
+/// Currently selected tier ("Fast Food", "Standard", "Premium")
 final selectedTierProvider = StateProvider<PlanTier?>((ref) => null);
+
+/// Currently selected meal slot on the Home & Food Plan screens (Lunch / Dinner)
+final selectedMealSlotProvider = StateProvider<MealSlot>((ref) => MealSlot.lunch);
 
 // -----------------------------------------------------------------------------
 // Authentication (Anonymous for Firebase rules)
@@ -63,35 +89,26 @@ final allDishesStreamProvider = StreamProvider<List<Dish>>((ref) async* {
   yield* firestoreService.streamDishes(onlyActive: false);
 });
 
-/// Master menu for legacy or fallback
+/// Master menu directly from Cloud Firestore (no Excel/Sheets fallback).
 final masterMenuProvider = FutureProvider<List<Dish>>((ref) async {
-  final firestoreService = ref.read(firestoreServiceProvider);
   try {
-    final firestoreDishes = await firestoreService.getDishes(onlyActive: true);
-    if (firestoreDishes.isNotEmpty) return firestoreDishes;
+    await ref.watch(authProvider.future);
   } catch (_) {}
-  final sheetService = ref.read(sheetServiceProvider);
-  return sheetService.fetchMenu();
+  final firestoreService = ref.read(firestoreServiceProvider);
+  return firestoreService.getDishes(onlyActive: true);
 });
 
-/// Menu dishes for a specific plan tier (FastFood, Jen, Standard, Premium).
-/// Pulls active dishes from Firestore first; if Firestore is empty, falls back
-/// to Google Sheets so existing setup continues working seamlessly before import.
+/// Menu dishes for a specific plan tier (FastFood, Standard, Premium) from Firestore.
 final tierMenuProvider =
     FutureProvider.family<List<Dish>, PlanTier>((ref, tier) async {
-  final firestoreService = ref.read(firestoreServiceProvider);
   try {
-    final firestoreDishes = await firestoreService.getDishes(
-      tier: tier,
-      onlyActive: true,
-    );
-    if (firestoreDishes.isNotEmpty) {
-      return firestoreDishes;
-    }
+    await ref.watch(authProvider.future);
   } catch (_) {}
-
-  final sheetService = ref.read(sheetServiceProvider);
-  return sheetService.fetchMenuForTier(tier);
+  final firestoreService = ref.read(firestoreServiceProvider);
+  return firestoreService.getDishes(
+    tier: tier,
+    onlyActive: true,
+  );
 });
 
 // -----------------------------------------------------------------------------
@@ -128,7 +145,7 @@ final eligibleDishesForTierProvider =
 });
 
 // -----------------------------------------------------------------------------
-// Today's Locked-in Meal Plans for All Tiers
+// Today's Locked-in Meal Plans (Scoped by Lunch / Dinner Meal Slot)
 // -----------------------------------------------------------------------------
 
 final todayAllMealPlansProvider =
@@ -138,9 +155,12 @@ final todayAllMealPlansProvider =
   } catch (_) {}
 
   final firestoreService = ref.read(firestoreServiceProvider);
+  final selectedSlot = ref.watch(selectedMealSlotProvider);
   final today = firestoreService.todayString;
 
-  yield* firestoreService.streamAllMealPlansForDate(today).map((plans) {
+  yield* firestoreService
+      .streamAllMealPlansForDate(today, mealSlot: selectedSlot)
+      .map((plans) {
     final map = <PlanTier, MealPlan?>{
       PlanTier.fastFood: null,
       PlanTier.standard: null,
@@ -151,6 +171,76 @@ final todayAllMealPlansProvider =
     }
     return map;
   });
+});
+
+/// Active kitchen request for the Home screen's "Your request is Cooking" card.
+/// Prioritizes any plan currently in `cooking`, then `pending`, then `ready`.
+final activeKitchenRequestProvider = Provider<MealPlan?>((ref) {
+  final plansAsync = ref.watch(todayAllMealPlansProvider);
+  return plansAsync.maybeWhen(
+    data: (map) {
+      final locked = map.values.whereType<MealPlan>().toList();
+      if (locked.isEmpty) return null;
+      for (final status in const [
+        KitchenStatus.cooking,
+        KitchenStatus.pending,
+        KitchenStatus.ready,
+        KitchenStatus.served,
+      ]) {
+        final match = locked.where((p) => p.kitchenStatus == status);
+        if (match.isNotEmpty) return match.first;
+      }
+      return locked.first;
+    },
+    orElse: () => null,
+  );
+});
+
+/// Live stream of today's 2-dish voting sessions for the selected meal slot.
+final todayVotingSessionsProvider =
+    StreamProvider<List<VotingSession>>((ref) async* {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+
+  final firestoreService = ref.read(firestoreServiceProvider);
+  final selectedSlot = ref.watch(selectedMealSlotProvider);
+  final today = firestoreService.todayString;
+
+  yield* firestoreService.streamVotingSessionsForDate(
+    today,
+    mealSlot: selectedSlot,
+  );
+});
+
+/// Live stream of the active chef's attendance record for today (Profile screen).
+final todayAttendanceStreamProvider =
+    StreamProvider<AttendanceRecord?>((ref) async* {
+  final chef = ref.watch(activeChefProvider);
+  if (chef == null) {
+    yield null;
+    return;
+  }
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+  final firestoreService = ref.read(firestoreServiceProvider);
+  yield* firestoreService.streamTodayAttendance(chef.id);
+});
+
+/// Live stream of a chef's attendance records for a specific month (Calendar tab).
+final monthlyAttendanceStreamProvider = StreamProvider.family<
+    Map<String, AttendanceRecord>,
+    ({String chefId, int year, int month})>((ref, args) async* {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+  final firestoreService = ref.read(firestoreServiceProvider);
+  yield* firestoreService.streamAttendanceForMonth(
+    chefId: args.chefId,
+    year: args.year,
+    month: args.month,
+  );
 });
 
 /// Live stream of all locked-in meal plans (History tab).
@@ -257,6 +347,7 @@ class VotingNotifier extends StateNotifier<VotingState> {
   List<Dish> _eligibleDishes = [];
   String _chefName = 'Chef';
   PlanTier _tier = PlanTier.standard;
+  MealSlot _mealSlot = MealSlot.lunch;
   Map<String, String> _recentWinningVariations = {};
 
   final Set<String> _seenMains = {};
@@ -325,15 +416,17 @@ class VotingNotifier extends StateNotifier<VotingState> {
     } catch (_) {}
   }
 
-  /// Initializes planner for a specific tier, dishes, and chef
+  /// Initializes planner for a specific tier, meal slot, dishes, and chef
   void initializeForTier({
     required PlanTier tier,
     required List<Dish> eligibleDishes,
     required String chefName,
+    MealSlot mealSlot = MealSlot.lunch,
     Map<String, String>? recentWinningVariations,
     MealPlan? existingPlan,
   }) {
     _tier = tier;
+    _mealSlot = mealSlot;
     _eligibleDishes = eligibleDishes;
     _chefName = chefName;
     _recentWinningVariations = recentWinningVariations ?? {};
@@ -400,6 +493,7 @@ class VotingNotifier extends StateNotifier<VotingState> {
   /// choosing dishes; an in-flight local [lockIn] handles its own check.
   void applyRemoteLockedPlan(MealPlan plan) {
     if (plan.tier != _tier) return;
+    if (plan.mealSlot != _mealSlot) return;
     if (plan.date != _todayDateString) return;
     if (state.step != VotingStep.selectDish) return;
     state = _lockedStateFor(plan, lockedByOther: true);
@@ -641,14 +735,19 @@ class VotingNotifier extends StateNotifier<VotingState> {
     rerollBoth();
   }
 
-  /// Locks in meal plan for the current tier and chef.
-  Future<void> lockIn({PlanTier? tierOverride, String? chefOverride}) async {
+  /// Locks in meal plan for the current tier, meal slot, and chef.
+  Future<void> lockIn({
+    PlanTier? tierOverride,
+    MealSlot? mealSlotOverride,
+    String? chefOverride,
+  }) async {
     final mainDish = state.currentMain;
     final sideDish = state.currentSide;
     final isSideNone = state.sideIsNone;
     if (mainDish == null || (sideDish == null && !isSideNone)) return;
 
     final targetTier = tierOverride ?? _tier;
+    final targetSlot = mealSlotOverride ?? _mealSlot;
     final chefName = chefOverride ?? _chefName;
 
     state = state.copyWith(
@@ -660,10 +759,15 @@ class VotingNotifier extends StateNotifier<VotingState> {
     try {
       final plan = MealPlan(
         date: _firestoreService.todayString,
+        mealSlot: targetSlot,
         tier: targetTier,
         mainDish: mainDish.name,
         sideDish: isSideNone ? '' : (sideDish?.name ?? ''),
+        mainFamily: mainDish.family,
+        sideFamily: isSideNone ? '' : (sideDish?.family ?? ''),
         chefName: chefName,
+        kitchenStatus: KitchenStatus.pending,
+        lockSource: LockSource.chefManual,
         lockedAt: DateTime.now(),
       );
 
@@ -699,6 +803,8 @@ class VotingNotifier extends StateNotifier<VotingState> {
       await _firestoreService.deleteMealPlan(
         date: _firestoreService.todayString,
         tier: _tier,
+        mealSlot: _mealSlot,
+        docId: state.savedPlan?.id,
       );
       state = state.copyWith(
         step: VotingStep.selectDish,
@@ -723,5 +829,53 @@ final votingProvider =
   return VotingNotifier(
     filterService: filterService,
     firestoreService: firestoreService,
+  );
+});
+
+// -----------------------------------------------------------------------------
+// CHOMP Public Poll & Food Request Providers
+// -----------------------------------------------------------------------------
+
+/// Live stream of all dish options in a public poll (`voting_sessions/{sessionId}/options`).
+final pollOptionsStreamProvider =
+    StreamProvider.family<List<PollOption>, String>((ref, sessionId) async* {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+  final firestoreService = ref.read(firestoreServiceProvider);
+  yield* firestoreService.streamPollOptions(sessionId);
+});
+
+/// Live stream of today's public poll session for the currently selected [MealSlot]
+/// and given [PlanTier].
+final activePublicPollSessionProvider =
+    StreamProvider.family<VotingSession?, PlanTier>((ref, tier) async* {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+  final mealSlot = ref.watch(selectedMealSlotProvider);
+  final firestoreService = ref.read(firestoreServiceProvider);
+  yield* firestoreService.streamVotingSessionByKey(
+    date: firestoreService.todayString,
+    mealSlot: mealSlot,
+    tier: tier,
+  );
+});
+
+/// Live stream of the currently logged-in account's vote for [sessionId].
+final currentUserPollVoteProvider =
+    StreamProvider.family<UserVote?, String>((ref, sessionId) async* {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+  final account = ref.watch(activeChefProvider);
+  if (account == null) {
+    yield null;
+    return;
+  }
+  final firestoreService = ref.read(firestoreServiceProvider);
+  yield* firestoreService.streamUserVoteForSession(
+    sessionId: sessionId,
+    userId: account.id,
   );
 });

@@ -17,10 +17,12 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chef = ref.watch(activeChefProvider);
+    final viewMode = ref.watch(effectiveViewModeProvider);
     final notificationsEnabled = ref.watch(notificationsEnabledProvider);
     // TODO: Enforce admin restriction server-side in firestore.rules (currently enforced in app UI only).
     final isAdmin = chef != null && (chef.isAdmin || chef.id == 'chef_1');
-    final name = chef == null ? 'Chef' : _titleCase(chef.name);
+    final canSwitchMode = chef != null && chef.isChefOrAdmin;
+    final name = chef == null ? 'User' : _titleCase(chef.name);
     final initials = name
         .split(' ')
         .where((p) => p.isNotEmpty)
@@ -95,20 +97,94 @@ class ProfileScreen extends ConsumerWidget {
                           ),
                           const SizedBox(width: 16),
                           Expanded(
-                            child: Text(
-                              name,
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (chef != null) ...[
+                                  const SizedBox(height: 6),
+                                  AppBadge(
+                                    label: chef.roleDisplayLabel,
+                                    color: chef.isChefOrAdmin
+                                        ? AppColors.topFlame
+                                        : AppColors.success,
+                                    icon: chef.isChefOrAdmin
+                                        ? Icons.restaurant_rounded
+                                        : Icons.how_to_vote_rounded,
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 16),
-                    if (chef != null) ...[
+                    if (canSwitchMode) ...[
+                      AppCard(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'App Mode',
+                              style: TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Switch between the Kitchen Chef console and the User public poll view',
+                              style: TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _RoleModePill(
+                                    label: 'Chef Mode',
+                                    icon: Icons.restaurant_rounded,
+                                    selected: viewMode == AppViewMode.chef,
+                                    onTap: () {
+                                      ref
+                                          .read(activeViewModeProvider.notifier)
+                                          .state = AppViewMode.chef;
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _RoleModePill(
+                                    label: 'User Mode',
+                                    icon: Icons.how_to_vote_rounded,
+                                    selected: viewMode == AppViewMode.user,
+                                    onTap: () {
+                                      ref
+                                          .read(activeViewModeProvider.notifier)
+                                          .state = AppViewMode.user;
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (chef != null && chef.isChefOrAdmin) ...[
                       _TimeInCard(chefId: chef.id, chefName: name),
                       const SizedBox(height: 12),
                     ],
@@ -951,6 +1027,58 @@ class _TimeInCardState extends State<_TimeInCard> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _RoleModePill extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _RoleModePill({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+        decoration: BoxDecoration(
+          gradient: selected ? AppGradients.flameHorizontal : null,
+          color: selected ? null : AppColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? Colors.transparent : AppColors.border,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: selected ? Colors.white : AppColors.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? Colors.white : AppColors.textSecondary,
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -2,36 +2,83 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
     // -------------------------------------------------------------------
-    // Chefs (Chef Accounts & Profiles)
+    // Chefs / Household Members (Profiles, Roles, Push Preferences)
     // -------------------------------------------------------------------
     match /chefs/{chefId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
     }
 
     // -------------------------------------------------------------------
-    // Meal Plans (FastFood, Jen, Standard, Premium)
+    // Daily Attendance (Full Day / Half Day Clock-in & Calendar)
     // -------------------------------------------------------------------
-    match /meal_plans/{planId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
-    }
-
-    // -------------------------------------------------------------------
-    // Winning / Locked-in Meals
-    // -------------------------------------------------------------------
-    match /winning_meals/{docId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
+    match /attendance/{attendanceId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
     }
 
     // -------------------------------------------------------------------
     // Dishes (Master Menu Catalog)
     // -------------------------------------------------------------------
     match /dishes/{dishId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    // -------------------------------------------------------------------
+    // Public Poll Voting Sessions, Dish Request Options & Per-User Votes
+    // -------------------------------------------------------------------
+    match /voting_sessions/{sessionId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+
+      match /options/{optionId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn()
+          && request.resource.data.dishName is string
+          && request.resource.data.dishName.size() > 0
+          && request.resource.data.voteCount is int
+          && request.resource.data.voteCount >= 0;
+        allow update: if isSignedIn()
+          && request.resource.data.voteCount is int
+          && request.resource.data.voteCount >= 0;
+        allow delete: if isSignedIn();
+      }
+
+      match /votes/{userId} {
+        allow read: if isSignedIn();
+        allow write: if isSignedIn()
+          && request.resource.data.userId == userId;
+      }
+    }
+
+    // -------------------------------------------------------------------
+    // Winning / Locked-in Meals & Kitchen Status
+    // -------------------------------------------------------------------
+    match /winning_meals/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    // -------------------------------------------------------------------
+    // Legacy Meal Plans Collection
+    // -------------------------------------------------------------------
+    match /meal_plans/{planId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    // -------------------------------------------------------------------
+    // 24-Hour Notifications Feed
+    // -------------------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
     }
   }
 }

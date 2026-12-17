@@ -30,11 +30,11 @@ class NotificationModal extends ConsumerWidget {
   Color _tierColor(PlanTier tier) {
     switch (tier) {
       case PlanTier.fastFood:
-        return const Color(0xFFFF7A00);
+        return AppColors.topFlame;
       case PlanTier.standard:
-        return const Color(0xFF3B82F6);
+        return AppColors.midFlame;
       case PlanTier.premium:
-        return const Color(0xFFA855F7);
+        return AppColors.tongue;
     }
   }
 
@@ -60,12 +60,12 @@ class NotificationModal extends ConsumerWidget {
         maxHeight: MediaQuery.of(context).size.height * 0.82,
       ),
       decoration: const BoxDecoration(
-        color: Color(0xFF111014),
+        color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         border: Border(
-          top: BorderSide(color: Color(0x22FFFFFF), width: 1.2),
-          left: BorderSide(color: Color(0x18FFFFFF), width: 1.0),
-          right: BorderSide(color: Color(0x18FFFFFF), width: 1.0),
+          top: BorderSide(color: AppColors.border, width: 1.2),
+          left: BorderSide(color: AppColors.border, width: 1.0),
+          right: BorderSide(color: AppColors.border, width: 1.0),
         ),
       ),
       child: SafeArea(
@@ -97,15 +97,15 @@ class NotificationModal extends ConsumerWidget {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFF7A00).withValues(alpha: 0.15),
+                      color: AppColors.midFlame.withValues(alpha: 0.18),
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: const Color(0xFFFF7A00).withValues(alpha: 0.35),
+                        color: AppColors.topFlame.withValues(alpha: 0.45),
                       ),
                     ),
                     child: const Icon(
                       Icons.notifications_active_rounded,
-                      color: Color(0xFFFF7A00),
+                      color: AppColors.topFlame,
                       size: 20,
                     ),
                   ),
@@ -399,8 +399,8 @@ class NotificationModal extends ConsumerWidget {
                                             Icon(
                                               Icons.access_time_rounded,
                                               size: 13,
-                                              color: const Color(0xFFFF9100)
-                                                  .withValues(alpha: 0.85),
+                                              color: AppColors.topFlame
+                                                  .withValues(alpha: 0.90),
                                             ),
                                             const SizedBox(width: 6),
                                             Text(

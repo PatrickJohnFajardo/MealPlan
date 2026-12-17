@@ -2,26 +2,40 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/plan_tier.dart';
 
-/// Design tokens for the modern SaaS look.
+/// Design tokens for the CHOMP brand palette.
 class AppColors {
   AppColors._();
 
-  // Surfaces (dark, matching the login screen)
-  static const background = Color(0xFF070607);
-  static const surface = Color(0xFF131215);
-  static const surfaceMuted = Color(0xFF1A181D);
-  static const border = Color(0xFF262429);
+  // Brand flame palette (exact Figma hex codes)
+  static const topFlame = Color(0xFF7D97FF);
+  static const midFlame = Color(0xFF5156E2);
+  static const baseFlame = Color(0xFF3F33C4);
+  static const tongue = Color(0xFF7085E0);
+  static const deepNavy = Color(0xFF161933);
 
-  // Text
+  // Surfaces (deep CHOMP navy body + white hero & floating nav)
+  static const background = deepNavy;
+  static const surface = Color(0xFF1B1F3F);
+  static const surfaceMuted = Color(0xFF232852);
+  static const border = Color(0x527D97FF);
+
+  // White hero / light surface tokens (Figma top card & bottom nav pill)
+  static const heroSurface = Color(0xFFFFFFFF);
+  static const heroTextPrimary = deepNavy;
+  static const heroTextSecondary = Color(0xFF5B6182);
+  static const heroBorder = Color(0x807D97FF);
+
+  // Text on dark surfaces
   static const textPrimary = Colors.white;
-  static const textSecondary = Color(0xB3FFFFFF);
-  static const textMuted = Color(0x73FFFFFF);
+  static const textSecondary = Color(0xCCFFFFFF);
+  static const textMuted = Color(0xFF8C9EFF);
 
-  // Brand (fiery orange)
-  static const primary = Color(0xFFFF7A00);
-  static const primaryDark = Color(0xFFE65100);
-  static const violet = Color(0xFFFF9100);
-  static const primarySoft = Color(0xFF2A1A0C);
+  // Primary aliases (kept for compatibility across existing screens)
+  static const primary = midFlame;
+  static const primaryLight = topFlame;
+  static const primaryDark = baseFlame;
+  static const violet = topFlame;
+  static const primarySoft = Color(0xFF222754);
 
   // Status
   static const success = Color(0xFF10B981);
@@ -35,9 +49,15 @@ class AppGradients {
   AppGradients._();
 
   static const primary = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [AppColors.topFlame, AppColors.midFlame, AppColors.baseFlame],
+  );
+
+  static const flameHorizontal = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [AppColors.primary, AppColors.violet],
+    colors: [AppColors.topFlame, AppColors.midFlame, AppColors.baseFlame],
   );
 
   static const success = LinearGradient(
@@ -88,11 +108,11 @@ extension PlanTierStyle on PlanTier {
   Color get accent {
     switch (this) {
       case PlanTier.fastFood:
-        return const Color(0xFFF97316);
+        return AppColors.topFlame;
       case PlanTier.standard:
-        return const Color(0xFF0EA5E9);
+        return AppColors.topFlame;
       case PlanTier.premium:
-        return const Color(0xFF8B5CF6);
+        return AppColors.topFlame;
     }
   }
 
@@ -124,10 +144,10 @@ class AppTheme {
       scaffoldBackgroundColor: AppColors.background,
       canvasColor: AppColors.background,
       dialogTheme: DialogThemeData(
-        backgroundColor: const Color(0xFF18161A),
+        backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+          side: const BorderSide(color: AppColors.border),
         ),
       ),
       colorScheme: ColorScheme.fromSeed(
@@ -254,7 +274,7 @@ class AppBadge extends StatelessWidget {
   }
 }
 
-/// Soft decorative background with blurred brand blobs.
+/// Deep CHOMP navy background with a soft indigo ambient top glow.
 class AppBackground extends StatelessWidget {
   final Widget child;
   const AppBackground({super.key, required this.child});
@@ -268,21 +288,19 @@ class AppBackground extends StatelessWidget {
           top: 0,
           left: 0,
           right: 0,
-          height: 380,
+          height: 300,
           child: IgnorePointer(
             child: Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Color(0xFFE65100),
-                    Color(0xFFBF360C),
-                    Color(0xFF4E1D06),
-                    Color(0xFF150A03),
-                    Color(0xFF070607),
+                    AppColors.baseFlame.withValues(alpha: 0.28),
+                    AppColors.midFlame.withValues(alpha: 0.10),
+                    AppColors.background,
                   ],
-                  stops: [0.0, 0.22, 0.50, 0.78, 1.0],
+                  stops: const [0.0, 0.45, 1.0],
                 ),
               ),
             ),

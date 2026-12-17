@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_notification.dart';
+import '../models/plan_tier.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../services/push_notification_service.dart';
@@ -10,6 +11,7 @@ import '../widgets/app_bottom_nav.dart';
 import 'history_screen.dart';
 import 'menu_management_screen.dart';
 import 'profile_screen.dart';
+import 'public_poll_screen.dart';
 import 'tier_selection_screen.dart';
 
 /// Currently selected bottom-nav tab (0 = Home, 1 = Search/Catalog, 3 = History, 4 = Profile).
@@ -18,6 +20,10 @@ final navIndexProvider = StateProvider<int>((ref) => 0);
 /// Incremented when the centre "+" is tapped; the catalog listens and opens
 /// its Add Dish dialog.
 final addDishTriggerProvider = StateProvider<int>((ref) => 0);
+
+/// Incremented when the centre "+" is tapped in User mode; opens the
+/// Request Food sheet on the Public Poll / Home screen.
+final requestFoodTriggerProvider = StateProvider<int>((ref) => 0);
 
 /// Hosts a single, persistent bottom navigation bar. Switching tabs swaps
 /// the body in place, so the bar never animates or "zooms" like it does when
@@ -38,7 +44,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final chef = ref.read(activeChefProvider);
-      if (mounted && chef != null) {
+      if (mounted && chef != null && chef.isChefOrAdmin) {
         TimeInService.checkAndPromptTimeIn(
           context,
           chefId: chef.id,
@@ -83,6 +89,9 @@ class _MainShellState extends ConsumerState<MainShell> {
       },
     );
 
+    final viewMode = ref.watch(effectiveViewModeProvider);
+    final isUserMode = viewMode == AppViewMode.user;
+    final selectedTier = ref.watch(selectedTierProvider) ?? PlanTier.standard;
     final index = ref.watch(navIndexProvider);
     final stackIndex = switch (index) {
       1 => 1,
@@ -95,21 +104,30 @@ class _MainShellState extends ConsumerState<MainShell> {
       backgroundColor: AppColors.background,
       body: IndexedStack(
         index: stackIndex,
-        children: const [
-          TierSelectionScreen(),
-          MenuManagementScreen(),
-          HistoryScreen(),
-          ProfileScreen(),
+        children: [
+          const TierSelectionScreen(),
+          if (isUserMode)
+            PublicPollScreen(tier: selectedTier, showBackButton: false)
+          else
+            const MenuManagementScreen(),
+          const HistoryScreen(),
+          const ProfileScreen(),
         ],
       ),
       bottomNavigationBar: AppBottomNav(
         currentIndex: index,
+        isUserMode: isUserMode,
         onTap: (i) {
           if (i == 0 || i == 1 || i == 3 || i == 4) {
             ref.read(navIndexProvider.notifier).state = i;
           } else if (i == 2) {
-            ref.read(navIndexProvider.notifier).state = 1;
-            ref.read(addDishTriggerProvider.notifier).state++;
+            if (isUserMode) {
+              ref.read(navIndexProvider.notifier).state = 0;
+              ref.read(requestFoodTriggerProvider.notifier).state++;
+            } else {
+              ref.read(navIndexProvider.notifier).state = 1;
+              ref.read(addDishTriggerProvider.notifier).state++;
+            }
           }
         },
       ),

@@ -1,11 +1,11 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:model_viewer_plus/model_viewer_plus.dart';
 import '../models/chef_account.dart';
 import '../providers/providers.dart';
+import '../theme/app_theme.dart';
+import '../widgets/chomp_brand.dart';
 import 'main_shell.dart';
 
 class ChefLoginScreen extends ConsumerStatefulWidget {
@@ -19,7 +19,10 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
     with TickerProviderStateMixin {
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _signupNameController = TextEditingController();
+  final TextEditingController _signupPinController = TextEditingController();
 
+  bool _isSignUpMode = false;
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorMessage;
@@ -152,7 +155,80 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
     _floatController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
+    _signupNameController.dispose();
+    _signupPinController.dispose();
     super.dispose();
+  }
+
+  void _handleSignUp() async {
+    final name = _signupNameController.text.trim();
+    final phone = _phoneController.text.trim();
+    final pin = _signupPinController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (name.isEmpty) {
+      setState(() => _errorMessage = 'Please enter your name.');
+      return;
+    }
+    if (phone.length < 10) {
+      setState(() => _errorMessage = 'Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    if (!RegExp(r'^\d{4}$').hasMatch(pin)) {
+      setState(() => _errorMessage = 'Please create a 4-digit numeric PIN.');
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final firestoreService = ref.read(firestoreServiceProvider);
+      final uid = ref.read(authServiceProvider).currentUid ?? '';
+      final account = await firestoreService.registerVoterAccount(
+        name: name,
+        rawPhone: phone,
+        pin: pin,
+        password: password,
+        firebaseUid: uid,
+      );
+
+      try {
+        final sessionService = ref.read(sessionServiceProvider);
+        final token = await sessionService.createAndSaveSession(account);
+        await firestoreService.updateChefRefreshToken(account.id, token);
+      } catch (_) {}
+
+      if (!mounted) return;
+      ref.read(activeChefProvider.notifier).state = account;
+      ref.read(activeViewModeProvider.notifier).state = AppViewMode.user;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const MainShell()),
+      );
+    } on ArgumentError catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.message?.toString() ?? 'Invalid sign-up details.';
+        });
+      }
+    } on StateError catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = 'Could not create account. Please try again.';
+        });
+      }
+    }
   }
 
   void _handleLogin() async {
@@ -167,10 +243,6 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
       setState(() => _errorMessage = 'Please enter a valid 10-digit mobile number.');
       return;
     }
-    if (password.isEmpty) {
-      setState(() => _errorMessage = 'Please enter your password.');
-      return;
-    }
 
     setState(() {
       _isLoading = true;
@@ -180,7 +252,7 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
     try {
       final firestoreService = ref.read(firestoreServiceProvider);
 
-      // Authenticate Chef against Cloud Firestore
+      // Authenticate account (Chef or User) against Cloud Firestore
       final chef = await firestoreService.getChefByPhone(phone);
 
       if (!mounted) return;
@@ -188,7 +260,7 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
       if (chef == null) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Chef account not found for this mobile number.';
+          _errorMessage = 'Account not found for this mobile number.';
         });
         return;
       }
@@ -203,12 +275,21 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
       }
 
       // If a password is set in Firestore, verify it matches
-      if (chef.password.isNotEmpty && chef.password != password) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = 'Incorrect password. Please try again.';
-        });
-        return;
+      if (chef.password.isNotEmpty) {
+        if (password.isEmpty) {
+          setState(() {
+            _isLoading = false;
+            _errorMessage = 'Please enter your password.';
+          });
+          return;
+        }
+        if (chef.password != password) {
+          setState(() {
+            _isLoading = false;
+            _errorMessage = 'Incorrect password. Please try again.';
+          });
+          return;
+        }
       }
 
       // Generate & persist refresh token for this device session
@@ -263,7 +344,18 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
       return;
     }
     if (_enteredPin == _selectedChef!.pin) {
-      ref.read(activeChefProvider.notifier).state = _selectedChef;
+      final uid = ref.read(authServiceProvider).currentUid ?? '';
+      if (uid.isNotEmpty) {
+        await ref
+            .read(firestoreServiceProvider)
+            .linkFirebaseUid(_selectedChef!.id, uid);
+      }
+      final account = uid.isNotEmpty
+          ? _selectedChef!.copyWith(firebaseUid: uid)
+          : _selectedChef!;
+      ref.read(activeChefProvider.notifier).state = account;
+      ref.read(activeViewModeProvider.notifier).state =
+          account.isChefOrAdmin ? AppViewMode.chef : AppViewMode.user;
       await Future.delayed(const Duration(milliseconds: 200));
       if (mounted) {
         Navigator.of(context).pushReplacement(
@@ -394,72 +486,65 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
   Widget build(BuildContext context) {
     if (_isCheckingSession) {
       return const Scaffold(
-        backgroundColor: Color(0xFF070607),
+        backgroundColor: AppColors.background,
         body: Center(
           child: CircularProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF7A00)),
+            valueColor: AlwaysStoppedAnimation<Color>(AppColors.topFlame),
           ),
         ),
       );
     }
 
-    // 3D model path: on web use copied web/models path; on mobile use asset path
-    final modelSource = kIsWeb
-        ? 'models/foodie_model.glb'
-        : 'assets/images/438b5714-5600-4eef-b364-03f11e3a7fb8.glb';
-
     return Scaffold(
-      backgroundColor: const Color(0xFF070607),
+      backgroundColor: AppColors.background,
       body: Stack(
         children: [
           // -------------------------------------------------------------------
-          // Rich Top Orange Ambient Glow Gradient (Matches Mockup)
+          // CHOMP Indigo-to-Navy Ambient Glow Gradient
           // -------------------------------------------------------------------
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: MediaQuery.of(context).size.height * 0.58,
+            height: MediaQuery.of(context).size.height * 0.56,
             child: IgnorePointer(
               child: Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Color(0xFFE65100), // Rich fiery amber at top edge
-                      Color(0xFFBF360C),
-                      Color(0xFF4E1D06),
-                      Color(0xFF150A03),
-                      Color(0xFF070607), // Smoothly blends into pitch-black
+                      AppColors.baseFlame.withValues(alpha: 0.65),
+                      AppColors.midFlame.withValues(alpha: 0.30),
+                      AppColors.background,
                     ],
-                    stops: [0.0, 0.22, 0.50, 0.78, 1.0],
+                    stops: const [0.0, 0.45, 1.0],
                   ),
                 ),
               ),
             ),
           ),
 
-          // Secondary radial spotlight behind the 3D model
+          // Secondary radial spotlight behind the CHOMP mascot
           Positioned(
-            top: 40,
+            top: 32,
             left: 0,
             right: 0,
-            height: 320,
+            height: 260,
             child: IgnorePointer(
               child: Center(
                 child: Container(
-                  width: 260,
-                  height: 260,
+                  width: 240,
+                  height: 240,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        const Color(0xFFFF6D00).withValues(alpha: 0.38),
-                        const Color(0xFFFF9100).withValues(alpha: 0.16),
+                        AppColors.topFlame.withValues(alpha: 0.34),
+                        AppColors.midFlame.withValues(alpha: 0.14),
                         Colors.transparent,
                       ],
-                      stops: const [0.0, 0.45, 1.0],
+                      stops: const [0.0, 0.48, 1.0],
                     ),
                   ),
                 ),
@@ -480,12 +565,10 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
 
                       // -------------------------------------------------------
-                      // Floating 3D Model: Zooms out from small to big,
-                      // auto-rotates smoothly, gestures/swiping disabled,
-                      // with pure ambient glow background (no glass pedestal)
+                      // Floating CHOMP Mascot + Wordmark
                       // -------------------------------------------------------
                       ScaleTransition(
                         scale: _scaleAnimation,
@@ -499,52 +582,65 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                                 child: child,
                               );
                             },
-                            child: Center(
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 300),
-                                width: _isPinStep ? 180 : 230,
-                                height: _isPinStep ? 180 : 230,
-                                child: IgnorePointer(
-                                  ignoring: true,
-                                  child: ModelViewer(
-                                    src: modelSource,
-                                    alt: 'Foodie 3D Model',
-                                    ar: false,
-                                    autoRotate: true,
-                                    autoRotateDelay: 0,
-                                    rotationPerSecond: '24deg',
-                                    cameraControls: false,
-                                    disableZoom: true,
-                                    backgroundColor: Colors.transparent,
-                                  ),
-                                ),
-                              ),
+                            child: Column(
+                              children: [
+                                ChompMascot(size: _isPinStep ? 104 : 120),
+                                const SizedBox(height: 10),
+                                const ChompWordmark(fontSize: 30, stickerOutline: true),
+                              ],
                             ),
                           ),
                         ),
                       ),
 
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 18),
 
-                      // -------------------------------------------------------
-                      // Title: "Sign in to Foodie" or Mobile Number on PIN step
-                      // -------------------------------------------------------
-                      // -------------------------------------------------------
-                      // Title: "Sign in to Foodie" or Mobile Number on PIN step
-                      // with Stacked Left/Right Swap Arrow button
-                      // -------------------------------------------------------
-                      if (!_isPinStep)
+                      if (!_isPinStep) ...[
+                        // Segmented Log In / Sign Up switcher
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _buildAuthModeTab(
+                                  label: 'Log In',
+                                  selected: !_isSignUpMode,
+                                  onTap: () => setState(() {
+                                    _isSignUpMode = false;
+                                    _errorMessage = null;
+                                  }),
+                                ),
+                              ),
+                              Expanded(
+                                child: _buildAuthModeTab(
+                                  label: 'Sign Up (User)',
+                                  selected: _isSignUpMode,
+                                  onTap: () => setState(() {
+                                    _isSignUpMode = true;
+                                    _errorMessage = null;
+                                  }),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
                         Text(
-                          'Sign in to Foodie',
+                          _isSignUpMode
+                              ? 'Create a User account to request & vote on meals'
+                              : 'Log in as a User or Kitchen Chef',
                           textAlign: TextAlign.center,
                           style: GoogleFonts.inter(
-                            color: Colors.white,
-                            fontSize: 27,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.4,
+                            color: AppColors.textSecondary,
+                            fontSize: 13,
                           ),
-                        )
-                      else
+                        ),
+                      ] else
                         Center(
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -562,13 +658,10 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                                 ),
                               ),
                               const SizedBox(width: 10),
-                              // Swap button: Wider horizontal arrows with no glass block
                               InkWell(
                                 borderRadius: BorderRadius.circular(6),
-                                splashColor: const Color(0xFFFF7A00)
-                                    .withValues(alpha: 0.35),
-                                highlightColor: const Color(0xFFFF9100)
-                                    .withValues(alpha: 0.20),
+                                splashColor: AppColors.midFlame.withValues(alpha: 0.35),
+                                highlightColor: AppColors.topFlame.withValues(alpha: 0.20),
                                 onTap: () async {
                                   await ref.read(sessionServiceProvider).clearSession();
                                   setState(() {
@@ -585,7 +678,7 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                                   child: CustomPaint(
                                     size: Size(25, 15),
                                     painter: _SwapArrowsPainter(
-                                      color: Color(0xFFFF9100),
+                                      color: AppColors.topFlame,
                                     ),
                                   ),
                                 ),
@@ -594,12 +687,29 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                           ),
                         ),
 
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
 
                       // -------------------------------------------------------
-                      // Conditional Form: Mobile & Password OR PIN Entry
+                      // Conditional Form: Sign Up / Log In OR PIN Entry
                       // -------------------------------------------------------
                       if (!_isPinStep) ...[
+                        if (_isSignUpMode) ...[
+                          Text(
+                            'Your name',
+                            style: GoogleFonts.inter(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          _buildInputField(
+                            controller: _signupNameController,
+                            hintText: 'e.g. Alex Santos',
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+
                         // Mobile number label
                         Text(
                           'Mobile number',
@@ -616,58 +726,80 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                           controller: _phoneController,
                         ),
 
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 16),
 
-                        // Password label
-                        Text(
-                          'Password',
-                          style: GoogleFonts.inter(
-                            color: Colors.white.withValues(alpha: 0.85),
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-
-                        // Password input field
-                        _buildInputField(
-                          controller: _passwordController,
-                          hintText: 'Enter your password',
-                          obscureText: _obscurePassword,
-                          suffixIcon: IconButton(
-                            splashRadius: 18,
-                            icon: Icon(
-                              _obscurePassword
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              color: Colors.white.withValues(alpha: 0.45),
-                              size: 20,
+                        if (_isSignUpMode) ...[
+                          Text(
+                            '4-digit PIN',
+                            style: GoogleFonts.inter(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
                             ),
-                            onPressed: () {
-                              setState(() {
-                                _obscurePassword = !_obscurePassword;
-                              });
-                            },
                           ),
-                        ),
+                          const SizedBox(height: 8),
+                          _buildInputField(
+                            controller: _signupPinController,
+                            hintText: 'Create a 4-digit PIN (e.g. 1234)',
+                            obscureText: true,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(4),
+                            ],
+                          ),
+                        ] else ...[
+                          // Password label
+                          Text(
+                            'Password (optional for PIN-only accounts)',
+                            style: GoogleFonts.inter(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
 
-                        const SizedBox(height: 10),
+                          // Password input field
+                          _buildInputField(
+                            controller: _passwordController,
+                            hintText: 'Enter your password',
+                            obscureText: _obscurePassword,
+                            suffixIcon: IconButton(
+                              splashRadius: 18,
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                color: Colors.white.withValues(alpha: 0.45),
+                                size: 20,
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  _obscurePassword = !_obscurePassword;
+                                });
+                              },
+                            ),
+                          ),
 
-                        // Forgot Password? (Right-aligned)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: GestureDetector(
-                            onTap: _showForgotPasswordDialog,
-                            child: Text(
-                              'Forgot Password?',
-                              style: GoogleFonts.inter(
-                                color: Colors.white.withValues(alpha: 0.70),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
+                          const SizedBox(height: 10),
+
+                          // Forgot Password? (Right-aligned)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: GestureDetector(
+                              onTap: _showForgotPasswordDialog,
+                              child: Text(
+                                'Forgot Password?',
+                                style: GoogleFonts.inter(
+                                  color: Colors.white.withValues(alpha: 0.70),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                        ],
 
                         if (_errorMessage != null) ...[
                           const SizedBox(height: 12),
@@ -682,11 +814,13 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                           ),
                         ],
 
-                        const SizedBox(height: 26),
+                        const SizedBox(height: 24),
 
-                        // Login Button (Vibrant Orange-to-Yellow Horizontal Gradient)
                         _LoginGradientButton(
-                          onTap: _isLoading ? null : _handleLogin,
+                          label: _isSignUpMode ? 'Create User Account' : 'Continue',
+                          onTap: _isLoading
+                              ? null
+                              : (_isSignUpMode ? _handleSignUp : _handleLogin),
                           isLoading: _isLoading,
                         ),
                       ] else ...[
@@ -716,13 +850,13 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                                   color: filled
                                       ? (isError
                                           ? const Color(0xFFEF4444)
-                                          : const Color(0xFFFF9100))
+                                          : AppColors.topFlame)
                                       : Colors.transparent,
                                   border: Border.all(
                                     color: isError
                                         ? const Color(0xFFEF4444)
                                         : (filled
-                                            ? const Color(0xFFFF9100)
+                                            ? AppColors.topFlame
                                             : Colors.white.withValues(alpha: 0.35)),
                                     width: 2.0,
                                   ),
@@ -731,7 +865,7 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                                           BoxShadow(
                                             color: (isError
                                                     ? const Color(0xFFEF4444)
-                                                    : const Color(0xFFFF9100))
+                                                    : AppColors.topFlame)
                                                 .withValues(alpha: 0.5),
                                             blurRadius: 10,
                                             spreadRadius: 2,
@@ -866,15 +1000,42 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
     );
   }
 
+  Widget _buildAuthModeTab({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          gradient: selected ? AppGradients.flameHorizontal : null,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: GoogleFonts.inter(
+            color: selected ? Colors.white : AppColors.textSecondary,
+            fontSize: 13.5,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMobileInputField({
     required TextEditingController controller,
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF131215), // Deep dark input pill background
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: const Color(0xFF262429), // Subtle clean border
+          color: AppColors.border,
           width: 1.2,
         ),
       ),
@@ -912,7 +1073,7 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
                 fontWeight: FontWeight.w500,
                 letterSpacing: 0.8,
               ),
-              cursorColor: const Color(0xFFFF7A00),
+              cursorColor: AppColors.topFlame,
               decoration: InputDecoration(
                 hintText: '9XX XXX XXXX',
                 hintStyle: GoogleFonts.inter(
@@ -936,14 +1097,15 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
     required String hintText,
     bool obscureText = false,
     TextInputType keyboardType = TextInputType.text,
+    List<TextInputFormatter>? inputFormatters,
     Widget? suffixIcon,
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF131215), // Deep dark input pill background
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: const Color(0xFF262429), // Subtle clean border
+          color: AppColors.border,
           width: 1.2,
         ),
       ),
@@ -951,12 +1113,13 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen>
         controller: controller,
         obscureText: obscureText,
         keyboardType: keyboardType,
+        inputFormatters: inputFormatters,
         style: GoogleFonts.inter(
           color: Colors.white,
           fontSize: 14.5,
           fontWeight: FontWeight.w400,
         ),
-        cursorColor: const Color(0xFFFF7A00),
+        cursorColor: AppColors.topFlame,
         decoration: InputDecoration(
           hintText: hintText,
           hintStyle: GoogleFonts.inter(
@@ -1002,12 +1165,14 @@ class PhilippinePhoneFormatter extends TextInputFormatter {
   }
 }
 
-/// The signature vibrant orange-to-golden-amber gradient login button from the mockup
+/// CHOMP gradient primary action button
 class _LoginGradientButton extends StatefulWidget {
+  final String label;
   final VoidCallback? onTap;
   final bool isLoading;
 
   const _LoginGradientButton({
+    this.label = 'Continue',
     required this.onTap,
     this.isLoading = false,
   });
@@ -1033,21 +1198,10 @@ class _LoginGradientButtonState extends State<_LoginGradientButton> {
           height: 52,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(26),
-            // Horizontal gradient from coral-orange on the left to golden yellow on the right
-            gradient: const LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [
-                Color(0xFFFF5722), // Deep fiery coral orange
-                Color(0xFFFF7A00), // Vibrant orange
-                Color(0xFFFFAB00), // Amber
-                Color(0xFFFFD54F), // Bright warm golden yellow
-              ],
-              stops: [0.0, 0.35, 0.70, 1.0],
-            ),
+            gradient: AppGradients.flameHorizontal,
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFFFF7A00).withValues(alpha: 0.35),
+                color: AppColors.midFlame.withValues(alpha: 0.42),
                 blurRadius: 22,
                 offset: const Offset(0, 8),
               ),
@@ -1060,14 +1214,14 @@ class _LoginGradientButtonState extends State<_LoginGradientButton> {
                   height: 22,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.4,
-                    color: Color(0xFF121114),
+                    color: Colors.white,
                   ),
                 )
               : Text(
-                  'Login',
+                  widget.label,
                   style: GoogleFonts.inter(
-                    color: const Color(0xFF141216), // Dark crisp contrast
-                    fontSize: 16.5,
+                    color: Colors.white,
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
                   ),
