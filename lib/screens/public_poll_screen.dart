@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../models/dish.dart';
 import '../models/meal_plan.dart';
 import '../models/meal_slot.dart';
-import '../models/pantry_item.dart';
 import '../models/plan_tier.dart';
 import '../models/poll_option.dart';
 import '../models/user_vote.dart';
@@ -283,15 +282,11 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
     final optionsAsync = ref.watch(pollOptionsStreamProvider(sessionId));
     final myVoteAsync = ref.watch(currentUserPollVoteProvider(sessionId));
     final plansAsync = ref.watch(todayAllMealPlansProvider);
-    final pantryItems =
-        ref.watch(pantryItemsStreamProvider).valueOrNull ?? const <PantryItem>[];
+    final lockedOutKeys = ref.watch(lockedOutDishKeysProvider);
     final allDishes =
         ref.watch(allDishesStreamProvider).valueOrNull ?? const <Dish>[];
     final menuDishes = allDishes
-        .where((d) =>
-            d.isActive &&
-            d.tiers.contains(widget.tier) &&
-            SmartDishMatch.evaluate(d, pantryItems).isCookableNow)
+        .where((d) => d.isActive && d.tiers.contains(widget.tier))
         .toList();
     final currentUserId = ref.watch(activeChefProvider)?.id ?? '';
 
@@ -722,12 +717,22 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                                   opt.requestedById == currentUserId &&
                                   opt.voteCount <= 1;
 
+                              final isRecentlyServed = !opt.isRemovedByChef &&
+                                  (lockedOutKeys.contains(opt.normalizedName) ||
+                                      allDishes.any((d) =>
+                                          d.name.trim().toLowerCase() ==
+                                              opt.normalizedName &&
+                                          d.family.trim().isNotEmpty &&
+                                          lockedOutKeys.contains(
+                                              d.family.trim().toLowerCase())));
+
                               return _PollOptionCard(
                                 option: opt,
                                 voteRatio: ratio,
                                 isMyVote: isMyVote,
                                 isWinner: isWinner,
                                 isLeading: isLeading,
+                                isRecentlyServed: isRecentlyServed,
                                 isPollLocked: isLocked,
                                 isChefMode: isChefMode,
                                 canWithdraw: canWithdraw,
@@ -806,6 +811,7 @@ class _PollOptionCard extends StatelessWidget {
   final bool isMyVote;
   final bool isWinner;
   final bool isLeading;
+  final bool isRecentlyServed;
   final bool isPollLocked;
   final bool isChefMode;
   final bool canWithdraw;
@@ -822,6 +828,7 @@ class _PollOptionCard extends StatelessWidget {
     required this.isMyVote,
     required this.isWinner,
     this.isLeading = false,
+    this.isRecentlyServed = false,
     required this.isPollLocked,
     required this.isChefMode,
     this.canWithdraw = false,
@@ -913,6 +920,14 @@ class _PollOptionCard extends StatelessWidget {
                             fontSize: 12.5,
                             fontStyle: FontStyle.italic,
                           ),
+                        ),
+                      ],
+                      if (isRecentlyServed && !isWinner) ...[
+                        const SizedBox(height: 6),
+                        const AppBadge(
+                          label: 'Won in last 8 days',
+                          color: AppColors.warning,
+                          icon: Icons.history_rounded,
                         ),
                       ],
                       if (removed && option.removedReason != null) ...[

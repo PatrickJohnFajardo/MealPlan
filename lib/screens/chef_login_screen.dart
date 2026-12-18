@@ -93,20 +93,20 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
   Future<void> _completeSignIn(User user) async {
     final displayName = (user.displayName?.trim().isNotEmpty == true)
         ? user.displayName!.trim()
-        : (user.email?.split('@').first ?? 'User');
+        : (user.email?.split('@').first ?? 'Chef');
 
     final firestore = ref.read(firestoreServiceProvider);
     final ChefAccount? existing = await firestore.getChefById(user.uid);
 
-    // Enforce two-app separation: CHOMP User App is strictly for voters.
-    // Never overwrite an existing chef/admin/helper account's role.
-    if (existing != null && !existing.isVoter) {
+    // Enforce two-app separation: MealPlan is strictly for Kitchen Staff
+    // (admin | chef | helper). Block voter accounts cleanly.
+    if (existing != null && !existing.isKitchenStaff) {
       await FirebaseAuth.instance.signOut();
       if (mounted) {
         setState(() {
           _isSigningIn = false;
           _errorMessage =
-              'This account is registered as Kitchen Staff (${existing.roleDisplayLabel}). Please use the CHOMP Kitchen app, or sign in with a User account.';
+              'This account is registered as a User (Voter). Please use the CHOMP User App.';
         });
       }
       return;
@@ -123,7 +123,7 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
         pin: '',
         isAdmin: false,
         isActive: true,
-        role: 'voter',
+        role: 'chef',
         firebaseUid: user.uid,
       );
       try {
@@ -146,18 +146,15 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
     if (!mounted) return;
     setState(() => _isSigningIn = false);
     ref.invalidate(allDishesStreamProvider);
-    ref.invalidate(pantryItemsStreamProvider);
     ref.invalidate(todayAllMealPlansProvider);
     ref.invalidate(mealPlanHistoryProvider);
     ref.invalidate(notificationsStreamProvider);
-    ref.read(activeViewModeProvider.notifier).state = AppViewMode.user;
-    ref.read(clockInCompletedProvider.notifier).state = true;
+    ref.read(activeViewModeProvider.notifier).state = AppViewMode.chef;
+    ref.read(clockInCompletedProvider.notifier).state = false;
     ref.read(activeChefProvider.notifier).state = account;
   }
 
   Future<void> _showPhoneAuthSheet() async {
-    bool isSignUp = true;
-    final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final pinCtrl = TextEditingController();
     bool busy = false;
@@ -222,90 +219,20 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    // Segmented pill: Sign Up (User) vs Phone Log In
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: _subtleBg,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => setModalState(() {
-                                isSignUp = true;
-                                modalError = null;
-                              }),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 160),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: isSignUp ? _navy : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  'User Sign Up',
-                                  style: TextStyle(
-                                    color:
-                                        isSignUp ? Colors.white : _mutedText,
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => setModalState(() {
-                                isSignUp = false;
-                                modalError = null;
-                              }),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 160),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: !isSignUp ? _navy : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  'Phone Log In',
-                                  style: TextStyle(
-                                    color:
-                                        !isSignUp ? Colors.white : _mutedText,
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                    const Text(
+                      'Kitchen Staff Phone Login',
+                      style: TextStyle(
+                        color: _navy,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Sign in with your registered Admin, Chef, or Helper PIN.',
+                      style: TextStyle(color: _mutedText, fontSize: 13),
+                    ),
                     const SizedBox(height: 16),
-                    if (isSignUp) ...[
-                      const Text(
-                        'Your Name',
-                        style: TextStyle(
-                          color: _navy,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: nameCtrl,
-                        style: const TextStyle(color: _navy),
-                        decoration: lightField('e.g. Alex Santos'),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
                     const Text(
                       'Mobile Number',
                       style: TextStyle(
@@ -383,43 +310,30 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                                           .read(authServiceProvider)
                                           .currentUid ??
                                       '';
-                                  ChefAccount account;
-                                  if (isSignUp) {
-                                    account =
-                                        await firestore.registerVoterAccount(
-                                      name: nameCtrl.text,
-                                      rawPhone: phoneCtrl.text,
-                                      pin: pinCtrl.text,
-                                      firebaseUid: uid,
+                                  final found = await firestore
+                                      .getChefByPhone(phoneCtrl.text.trim());
+                                  if (found == null) {
+                                    throw StateError(
+                                      'Staff account not found for this mobile number.',
                                     );
-                                  } else {
-                                    final found = await firestore
-                                        .getChefByPhone(phoneCtrl.text.trim());
-                                    if (found == null) {
-                                      throw StateError(
-                                        'Account not found. Try User Sign Up instead.',
-                                      );
-                                    }
-                                    if (!found.isVoter) {
-                                      throw StateError(
-                                        'Kitchen staff (${found.roleDisplayLabel}) should log in on the CHOMP Kitchen app.',
-                                      );
-                                    }
-                                    final err =
-                                        found.validateLoginEligibility();
-                                    if (err != null) {
-                                      throw StateError(err);
-                                    }
-                                    if (found.pin != pinCtrl.text.trim()) {
-                                      throw StateError('Incorrect 4-digit PIN.');
-                                    }
-                                    if (uid.isNotEmpty) {
-                                      await firestore.linkFirebaseUid(
-                                        found.id,
-                                        uid,
-                                      );
-                                    }
-                                    account = found;
+                                  }
+                                  if (!found.isKitchenStaff) {
+                                    throw StateError(
+                                      'Only Chef, Admin, or Helper accounts can sign in here. Voters should use the CHOMP User App.',
+                                    );
+                                  }
+                                  final err = found.validateLoginEligibility();
+                                  if (err != null) {
+                                    throw StateError(err);
+                                  }
+                                  if (found.pin != pinCtrl.text.trim()) {
+                                    throw StateError('Incorrect 4-digit PIN.');
+                                  }
+                                  if (uid.isNotEmpty) {
+                                    await firestore.linkFirebaseUid(
+                                      found.id,
+                                      uid,
+                                    );
                                   }
 
                                   if (!ctx.mounted) return;
@@ -427,12 +341,12 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                                   if (!mounted) return;
                                   ref
                                       .read(activeViewModeProvider.notifier)
-                                      .state = AppViewMode.user;
+                                      .state = AppViewMode.chef;
                                   ref
                                       .read(clockInCompletedProvider.notifier)
-                                      .state = true;
+                                      .state = false;
                                   ref.read(activeChefProvider.notifier).state =
-                                      account;
+                                      found;
                                 } on ArgumentError catch (e) {
                                   setModalState(() {
                                     busy = false;
@@ -460,9 +374,9 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : Text(
-                                isSignUp ? 'Create User Account' : 'Log In',
-                                style: const TextStyle(
+                            : const Text(
+                                'Log In as Kitchen Staff',
+                                style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -517,7 +431,7 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                         ),
                         const SizedBox(height: 10),
                         const Text(
-                          'Vote on today\'s public poll, browse kitchen stocks,\nand track when your meal is ready.',
+                          'Sign in to plan meals, manage dishes,\nmoderate live polls, and track kitchen requests.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: _mutedText,
@@ -582,7 +496,7 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                                     const SizedBox(width: 16),
                                     const Expanded(
                                       child: Text(
-                                        'Continue with Google',
+                                        'Continue with Google (Kitchen Staff)',
                                         style: TextStyle(
                                           color: Colors.white,
                                           fontSize: 15.5,
@@ -632,12 +546,12 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                                 ),
                               ),
                               icon: const Icon(
-                                Icons.person_add_alt_1_rounded,
+                                Icons.pin_outlined,
                                 size: 19,
                                 color: _periwinkle,
                               ),
                               label: const Text(
-                                'User Sign Up / Phone Login',
+                                'Staff Phone + PIN Login',
                                 style: TextStyle(
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w700,

@@ -593,23 +593,16 @@ void main() {
       expect(roundTripped.isVoter, isTrue);
     });
 
-    test('effectiveViewModeProvider locks CHOMP User App to user mode', () {
+    test('effectiveViewModeProvider locks CHOMP Chef App to chef mode', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      // Voter is always locked to user mode
-      container.read(activeChefProvider.notifier).state = const ChefAccount(
-        id: 'user_1',
-        name: 'Alex',
-        pin: '1234',
-        role: 'voter',
-      );
-      container.read(activeViewModeProvider.notifier).state = AppViewMode.chef;
-      expect(container.read(effectiveViewModeProvider), AppViewMode.user);
-
-      // Even if activeViewModeProvider changes, dedicated User App stays in user mode
       container.read(activeChefProvider.notifier).state = ChefAccount.chef2;
-      expect(container.read(effectiveViewModeProvider), AppViewMode.user);
+      expect(container.read(effectiveViewModeProvider), AppViewMode.chef);
+
+      // Even if activeViewModeProvider changes, dedicated Chef/Household App stays in chef mode
+      container.read(activeViewModeProvider.notifier).state = AppViewMode.user;
+      expect(container.read(effectiveViewModeProvider), AppViewMode.chef);
     });
 
     test('SmartDishMatch auto-disables dishes when required pantry item is out of stock', () {

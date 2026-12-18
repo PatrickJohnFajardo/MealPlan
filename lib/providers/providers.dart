@@ -42,12 +42,12 @@ enum AppViewMode { chef, user }
 final activeViewModeProvider =
     StateProvider<AppViewMode>((ref) => AppViewMode.chef);
 
-/// Effective view mode enforced across the CHOMP User App.
+/// Effective view mode enforced across the CHOMP Chef / Household App.
 ///
-/// Staff (`admin`, `chef`, `helper`) now use the dedicated **CHOMP Kitchen**
-/// Merchant App, so this User App always renders the Voter experience.
+/// Voters now use the separate **CHOMP User App**, so `MealPlan` always
+/// renders the Kitchen Staff (`admin`, `chef`, `helper`) experience.
 final effectiveViewModeProvider = Provider<AppViewMode>((ref) {
-  return AppViewMode.user;
+  return AppViewMode.chef;
 });
 
 /// Live stream of all chef accounts in Firestore (used by Manage Chefs)
@@ -138,16 +138,8 @@ final eligibleDishesForTierProvider =
     FutureProvider.family<List<Dish>, PlanTier>((ref, tier) async {
   final allDishes = await ref.watch(tierMenuProvider(tier).future);
   final recentWinners = await ref.watch(recentWinnersProvider.future);
-  final pantry =
-      ref.watch(pantryItemsStreamProvider).valueOrNull ?? const <PantryItem>[];
   final filterService = ref.read(filterServiceProvider);
-  final afterLockout = filterService.filterEligible(allDishes, recentWinners);
-  if (pantry.isEmpty) return afterLockout;
-
-  final cookable = afterLockout
-      .where((d) => SmartDishMatch.evaluate(d, pantry).isCookableNow)
-      .toList();
-  return cookable.isNotEmpty ? cookable : afterLockout;
+  return filterService.filterEligible(allDishes, recentWinners);
 });
 
 /// Normalized dish names and families currently in the 8-day family lockout window.

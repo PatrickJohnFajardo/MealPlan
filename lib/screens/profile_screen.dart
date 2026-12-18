@@ -30,9 +30,9 @@ class ProfileScreen extends ConsumerWidget {
     final chef = ref.watch(activeChefProvider);
     final viewMode = ref.watch(effectiveViewModeProvider);
     final notificationsEnabled = ref.watch(notificationsEnabledProvider);
-    final isChefMode = viewMode == AppViewMode.chef;
-    final isAdmin = isChefMode && chef != null && (chef.isAdmin || chef.id == 'chef_1');
-    final canSwitchMode = isChefMode && chef != null && chef.isChefOrAdmin;
+    final isAdmin =
+        chef != null && (chef.isAdmin || chef.role == 'admin' || chef.id == 'chef_1');
+    final canSwitchMode = viewMode == AppViewMode.user && chef != null && chef.isChefOrAdmin;
     final name = chef == null ? 'Chef' : _titleCase(chef.name);
     final initials = name
         .split(' ')

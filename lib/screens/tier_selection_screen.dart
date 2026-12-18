@@ -10,7 +10,6 @@ import '../providers/providers.dart' as app_providers;
 import '../providers/providers.dart' hide selectedMealSlotProvider;
 import '../theme/app_theme.dart';
 import '../widgets/flame_mascot.dart';
-import '../widgets/kitchen_stocks_sheet.dart';
 import '../widgets/meal_loading_animation.dart';
 import '../widgets/smooth_motion.dart';
 import 'main_shell.dart';
@@ -78,8 +77,6 @@ class TierSelectionScreen extends ConsumerWidget {
                           activePlan: activeLockedPlan,
                           isUserMode: isUserMode,
                         ),
-                        const SizedBox(height: 14),
-                        _buildKitchenStocksCard(context, ref),
                         const SizedBox(height: 22),
                         const Text(
                           'Choose Meal Slot',
@@ -729,146 +726,6 @@ class TierSelectionScreen extends ConsumerWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildKitchenStocksCard(BuildContext context, WidgetRef ref) {
-    final available = ref.watch(availablePantryItemsProvider);
-    final preview = available.take(4).toList();
-
-    return SmoothTapScale(
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => showKitchenStocksSheet(context),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFE6E8F2), width: 1.2),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEEF0FF),
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      child: const Icon(
-                        Icons.kitchen_outlined,
-                        color: Color(0xFF5156E2),
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'In the Kitchen Today',
-                            style: TextStyle(
-                              color: _navy,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            available.isEmpty
-                                ? 'Browse live kitchen stocks'
-                                : '${available.length} ingredient${available.length == 1 ? '' : 's'} available now',
-                            style: const TextStyle(
-                              color: _bodySubtext,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Browse',
-                          style: TextStyle(
-                            color: Color(0xFF5156E2),
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        SizedBox(width: 3),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          color: Color(0xFF5156E2),
-                          size: 16,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                if (preview.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final item in preview)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF6F7FB),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: const Color(0xFFE6E8F2),
-                            ),
-                          ),
-                          child: Text(
-                            item.name,
-                            style: const TextStyle(
-                              color: _navy,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      if (available.length > preview.length)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEEF0FF),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '+${available.length - preview.length} more',
-                            style: const TextStyle(
-                              color: Color(0xFF5156E2),
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
