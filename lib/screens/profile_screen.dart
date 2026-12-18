@@ -163,8 +163,6 @@ class ProfileScreen extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        const _DishFamilyDropdown(),
                       ],
                     ),
                   ),
@@ -1204,70 +1202,6 @@ class _TimeInCardState extends State<_TimeInCard> {
                 ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DishFamilyDropdown extends StatefulWidget {
-  const _DishFamilyDropdown();
-
-  @override
-  State<_DishFamilyDropdown> createState() => _DishFamilyDropdownState();
-}
-
-class _DishFamilyDropdownState extends State<_DishFamilyDropdown> {
-  String _selected = 'Dish Family';
-  static const _options = ['Dish Family', 'Fast Food', 'Standard', 'Premium'];
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      color: const Color(0xFF222546),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFF4A5399), width: 1),
-      ),
-      onSelected: (value) => setState(() => _selected = value),
-      itemBuilder: (_) => [
-        for (final opt in _options)
-          PopupMenuItem<String>(
-            value: opt,
-            child: Text(
-              opt,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFF14162B),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _selected,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(width: 6),
-            const Icon(
-              Icons.keyboard_arrow_down_rounded,
-              color: Color(0xFF7C8BFF),
-              size: 18,
-            ),
-          ],
         ),
       ),
     );
