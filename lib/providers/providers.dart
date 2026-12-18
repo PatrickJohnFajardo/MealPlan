@@ -5,6 +5,7 @@ import '../models/chef_account.dart';
 import '../models/dish.dart';
 import '../models/meal_plan.dart';
 import '../models/meal_slot.dart';
+import '../models/pantry_item.dart';
 import '../models/plan_tier.dart';
 import '../models/poll_option.dart';
 import '../models/user_vote.dart';
@@ -41,15 +42,12 @@ enum AppViewMode { chef, user }
 final activeViewModeProvider =
     StateProvider<AppViewMode>((ref) => AppViewMode.chef);
 
-/// Effective view mode enforced across the app:
-/// - `voter` accounts are always locked to [AppViewMode.user].
-/// - `chef` / `admin` accounts follow [activeViewModeProvider].
+/// Effective view mode enforced across the CHOMP User App.
+///
+/// Staff (`admin`, `chef`, `helper`) now use the dedicated **CHOMP Kitchen**
+/// Merchant App, so this User App always renders the Voter experience.
 final effectiveViewModeProvider = Provider<AppViewMode>((ref) {
-  final account = ref.watch(activeChefProvider);
-  if (account == null || account.isVoter) {
-    return AppViewMode.user;
-  }
-  return ref.watch(activeViewModeProvider);
+  return AppViewMode.user;
 });
 
 /// Live stream of all chef accounts in Firestore (used by Manage Chefs)
@@ -878,4 +876,34 @@ final currentUserPollVoteProvider =
     sessionId: sessionId,
     userId: account.id,
   );
+});
+
+// -----------------------------------------------------------------------------
+// Live Kitchen Pantry Sync & Auto-Disable Dish Availability
+// -----------------------------------------------------------------------------
+
+/// Live stream of all kitchen ingredients synced from **CHOMP Kitchen** (`pantry_items`).
+final pantryItemsStreamProvider = StreamProvider<List<PantryItem>>((ref) async* {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+  final firestoreService = ref.read(firestoreServiceProvider);
+  yield* firestoreService.streamPantryItems();
+});
+
+/// Only currently available (In Stock / Low Stock, not expired) kitchen ingredients
+/// for the read-only **"In the Kitchen Today"** voter view.
+final availablePantryItemsProvider = Provider<List<PantryItem>>((ref) {
+  final all = ref.watch(pantryItemsStreamProvider).valueOrNull ?? const [];
+  final now = DateTime.now();
+  return all
+      .where((item) => item.status.isAvailable && !item.isExpiredAt(now))
+      .toList();
+});
+
+/// Real-time ranked dish availability evaluated against live kitchen stocks.
+final smartDishMatchesProvider = Provider<List<SmartDishMatch>>((ref) {
+  final dishes = ref.watch(allDishesStreamProvider).valueOrNull ?? const [];
+  final pantry = ref.watch(pantryItemsStreamProvider).valueOrNull ?? const [];
+  return SmartDishMatch.rankDishes(dishes, pantry);
 });

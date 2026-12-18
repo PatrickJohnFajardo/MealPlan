@@ -7,6 +7,7 @@ import '../models/chef_account.dart';
 import '../models/dish.dart';
 import '../models/meal_plan.dart';
 import '../models/meal_slot.dart';
+import '../models/pantry_item.dart';
 import '../models/plan_tier.dart';
 import '../models/poll_option.dart';
 import '../models/user_vote.dart';
@@ -1387,6 +1388,13 @@ class FirestoreService {
     );
     final threshold = VotingSession.computeMajorityThreshold(eligibleCount);
     final now = DateTime.now();
+    final defaultCutoff = mealSlot.defaultCutoffForDate(parsedDate);
+    // If a poll is opened after today's standard cutoff (e.g. evening/late test),
+    // keep it open for 2 hours instead of immediately expiring.
+    final resolvedClosesAt = votingClosesAt ??
+        (now.isBefore(defaultCutoff)
+            ? defaultCutoff
+            : now.add(const Duration(hours: 2)));
 
     final session = VotingSession(
       id: sessionId,
@@ -1398,7 +1406,7 @@ class FirestoreService {
       soupDish: const ShortlistDish(id: '', name: ''),
       eligibleVoterCount: eligibleCount,
       majorityThreshold: threshold,
-      votingClosesAt: votingClosesAt ?? mealSlot.defaultCutoffForDate(parsedDate),
+      votingClosesAt: resolvedClosesAt,
       status: 'open',
       createdBy: createdBy,
       createdAt: now,
@@ -1669,6 +1677,50 @@ class FirestoreService {
         autoLockedNow: reachedMajority,
         lockedPlan: lockedPlan,
       );
+    });
+  }
+
+  /// Allows a requester to withdraw/delete their own poll option as long as
+  /// the poll is still open and no other user has voted for it (`voteCount <= 1`).
+  Future<void> withdrawOwnPollOption({
+    required String sessionId,
+    required String optionId,
+    required String userId,
+  }) async {
+    final sessionRef = _db.collection('voting_sessions').doc(sessionId);
+    final optionRef = sessionRef.collection('options').doc(optionId);
+    final voteRef = sessionRef.collection('votes').doc(userId);
+
+    await _db.runTransaction<void>((tx) async {
+      final sessionSnap = await tx.get(sessionRef);
+      if (!sessionSnap.exists || sessionSnap.data() == null) return;
+      final session =
+          VotingSession.fromFirestore(sessionSnap.data()!, id: sessionSnap.id);
+      if (!session.isOpen) {
+        throw StateError('Poll is already locked and cannot be modified.');
+      }
+
+      final optionSnap = await tx.get(optionRef);
+      if (!optionSnap.exists || optionSnap.data() == null) return;
+      final option =
+          PollOption.fromFirestore(optionSnap.data()!, id: optionSnap.id);
+      if (option.requestedById != userId) {
+        throw StateError('Only the requester can withdraw this dish.');
+      }
+      if (option.voteCount > 1) {
+        throw StateError(
+          'Cannot withdraw — other users have already voted for this dish.',
+        );
+      }
+
+      final voteSnap = await tx.get(voteRef);
+      if (voteSnap.exists && voteSnap.data() != null) {
+        final vote = UserVote.fromFirestore(voteSnap.data()!, id: voteSnap.id);
+        if (vote.optionId == optionId) {
+          tx.delete(voteRef);
+        }
+      }
+      tx.delete(optionRef);
     });
   }
 
@@ -2107,5 +2159,20 @@ class FirestoreService {
     }
 
     return count;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Read-Only Pantry Inventory Stream (Synced with CHOMP Kitchen)
+  // ---------------------------------------------------------------------------
+
+  /// Streams all kitchen stock/ingredients from `pantry_items` in real time.
+  Stream<List<PantryItem>> streamPantryItems() {
+    return _db.collection('pantry_items').snapshots().map((snap) {
+      final list = snap.docs
+          .map((d) => PantryItem.fromFirestore(d.data(), id: d.id))
+          .toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      return list;
+    });
   }
 }

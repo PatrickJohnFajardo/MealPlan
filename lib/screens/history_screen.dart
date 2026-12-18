@@ -168,12 +168,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           ),
                         ),
                         const SizedBox(height: 20),
-                        const Padding(
-                          padding: EdgeInsets.only(right: 116),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 116),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              const Text(
                                 'Meal History',
                                 style: TextStyle(
                                   color: Colors.white,
@@ -182,10 +182,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                   letterSpacing: -0.5,
                                 ),
                               ),
-                              SizedBox(height: 6),
+                              const SizedBox(height: 6),
                               Text(
-                                'Delete a past meal to make its dishes eligible for reroll again',
-                                style: TextStyle(
+                                ref.watch(effectiveViewModeProvider) ==
+                                        AppViewMode.chef
+                                    ? 'Delete a past meal to make its dishes eligible for reroll again'
+                                    : 'View past winning meals and kitchen favorites',
+                                style: const TextStyle(
                                   color: _periwinkleMuted,
                                   fontSize: 13,
                                   height: 1.35,
@@ -390,28 +393,29 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   ],
                 ),
               ),
-              Tooltip(
-                message: 'Delete to allow reroll',
-                child: SmoothTapScale(
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => _confirmDelete(context, plan),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        color: _deleteRed,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.delete_outline_rounded,
-                        color: Colors.white,
-                        size: 20,
+              if (ref.watch(effectiveViewModeProvider) == AppViewMode.chef)
+                Tooltip(
+                  message: 'Delete to allow reroll',
+                  child: SmoothTapScale(
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _confirmDelete(context, plan),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: const BoxDecoration(
+                          color: _deleteRed,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 14),

@@ -29,6 +29,13 @@ class Dish {
   /// Whether this main dish is saucy (making the side dish optional).
   final bool isSaucy;
 
+  /// Normalized ingredient names (or pantry item names) required to cook this dish.
+  /// If any required ingredient is `out_of_stock` in the pantry, the dish auto-disables.
+  final List<String> requiredIngredients;
+
+  /// Optional garnishes/ingredients that don't block cooking.
+  final List<String> optionalIngredients;
+
   const Dish({
     this.id = '',
     required this.name,
@@ -39,6 +46,8 @@ class Dish {
     this.tiers = const [PlanTier.standard],
     this.isActive = true,
     this.isSaucy = false,
+    this.requiredIngredients = const [],
+    this.optionalIngredients = const [],
   });
 
   bool get isMain => category.toLowerCase() == 'main';
@@ -55,6 +64,8 @@ class Dish {
     List<PlanTier>? tiers,
     bool? isActive,
     bool? isSaucy,
+    List<String>? requiredIngredients,
+    List<String>? optionalIngredients,
   }) {
     return Dish(
       id: id ?? this.id,
@@ -66,6 +77,8 @@ class Dish {
       tiers: tiers ?? this.tiers,
       isActive: isActive ?? this.isActive,
       isSaucy: isSaucy ?? this.isSaucy,
+      requiredIngredients: requiredIngredients ?? this.requiredIngredients,
+      optionalIngredients: optionalIngredients ?? this.optionalIngredients,
     );
   }
 
@@ -80,6 +93,8 @@ class Dish {
       'tiers': tiers.map((t) => t.name).toList(),
       'isActive': isActive,
       'isSaucy': isSaucy,
+      'requiredIngredients': requiredIngredients,
+      'optionalIngredients': optionalIngredients,
       'updatedAt': DateTime.now().toIso8601String(),
     };
   }
@@ -110,6 +125,16 @@ class Dish {
       tiers: parsedTiers.isEmpty ? const [PlanTier.standard] : parsedTiers,
       isActive: data['isActive'] as bool? ?? true,
       isSaucy: data['isSaucy'] as bool? ?? false,
+      requiredIngredients: (data['requiredIngredients'] as List?)
+              ?.map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList() ??
+          const [],
+      optionalIngredients: (data['optionalIngredients'] as List?)
+              ?.map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList() ??
+          const [],
     );
   }
 

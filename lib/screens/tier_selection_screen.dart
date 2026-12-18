@@ -10,6 +10,7 @@ import '../providers/providers.dart' as app_providers;
 import '../providers/providers.dart' hide selectedMealSlotProvider;
 import '../theme/app_theme.dart';
 import '../widgets/flame_mascot.dart';
+import '../widgets/kitchen_stocks_sheet.dart';
 import '../widgets/meal_loading_animation.dart';
 import '../widgets/smooth_motion.dart';
 import 'main_shell.dart';
@@ -50,9 +51,13 @@ class TierSelectionScreen extends ConsumerWidget {
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: plansAsync.when(
                   data: (planMap) {
-                    final hasAnyLocked = planMap.values.any((p) => p != null);
+                    final lockedPlans =
+                        planMap.values.whereType<MealPlan>().toList()
+                          ..sort((a, b) => b.lockedAt.compareTo(a.lockedAt));
+                    final activeLockedPlan =
+                        lockedPlans.isNotEmpty ? lockedPlans.first : null;
                     return ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 112),
+                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 118),
                       children: [
                         for (final tier in const [
                           PlanTier.fastFood,
@@ -65,14 +70,17 @@ class TierSelectionScreen extends ConsumerWidget {
                             tier: tier,
                             plan: planMap[tier],
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 14),
                         ],
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         _buildStatusCard(
                           mealSlot: mealSlot,
-                          hasAnyLocked: hasAnyLocked,
+                          activePlan: activeLockedPlan,
+                          isUserMode: isUserMode,
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 14),
+                        _buildKitchenStocksCard(context, ref),
+                        const SizedBox(height: 22),
                         const Text(
                           'Choose Meal Slot',
                           style: TextStyle(
@@ -451,7 +459,7 @@ class TierSelectionScreen extends ConsumerWidget {
             });
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -479,7 +487,7 @@ class TierSelectionScreen extends ConsumerWidget {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 4),
                           Text(
                             subtitleText,
                             maxLines: 2,
@@ -563,17 +571,26 @@ class TierSelectionScreen extends ConsumerWidget {
 
   Widget _buildStatusCard({
     required String mealSlot,
-    required bool hasAnyLocked,
+    required MealPlan? activePlan,
+    required bool isUserMode,
   }) {
-    final badgeLabel = hasAnyLocked ? 'In Progress' : 'Pending';
-    final title =
-        hasAnyLocked ? 'Your request is Cooking' : 'No active kitchen request';
-    final subtitle = hasAnyLocked
-        ? '$mealSlot preparation is underway.'
-        : 'Lock in a $mealSlot meal tier above to start cooking.';
+    final status = activePlan?.kitchenStatus;
+    final badgeLabel = status != null ? status.badgeLabel : 'Waiting';
+    final badgeBg = (status == KitchenStatus.ready ||
+            status == KitchenStatus.served)
+        ? AppColors.success
+        : _navy;
+    final title = status != null
+        ? status.headline
+        : 'No active kitchen request';
+    final subtitle = activePlan != null
+        ? activePlan.kitchenStatus.subtitleForSlot(activePlan.mealSlot)
+        : (isUserMode
+            ? 'Vote on a $mealSlot poll above — it auto-locks once majority is reached.'
+            : 'Lock in a $mealSlot meal tier above to start cooking.');
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
@@ -582,31 +599,53 @@ class TierSelectionScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-            decoration: BoxDecoration(
-              color: _navy,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.soup_kitchen_outlined,
-                  color: Colors.white,
-                  size: 14,
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(999),
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  badgeLabel,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      status == KitchenStatus.ready ||
+                              status == KitchenStatus.served
+                          ? Icons.check_circle_outline_rounded
+                          : Icons.soup_kitchen_outlined,
+                      color: Colors.white,
+                      size: 14,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      badgeLabel,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (activePlan != null) ...[
+                const Spacer(),
+                Flexible(
+                  child: Text(
+                    activePlan.mainDish,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _navy,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
-            ),
+            ],
           ),
           const SizedBox(height: 12),
           AnimatedSwitcher(
@@ -640,6 +679,146 @@ class TierSelectionScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildKitchenStocksCard(BuildContext context, WidgetRef ref) {
+    final available = ref.watch(availablePantryItemsProvider);
+    final preview = available.take(4).toList();
+
+    return SmoothTapScale(
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => showKitchenStocksSheet(context),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFE6E8F2), width: 1.2),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF0FF),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const Icon(
+                        Icons.kitchen_outlined,
+                        color: Color(0xFF5156E2),
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'In the Kitchen Today',
+                            style: TextStyle(
+                              color: _navy,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            available.isEmpty
+                                ? 'Browse live kitchen stocks'
+                                : '${available.length} ingredient${available.length == 1 ? '' : 's'} available now',
+                            style: const TextStyle(
+                              color: _bodySubtext,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Browse',
+                          style: TextStyle(
+                            color: Color(0xFF5156E2),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(width: 3),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          color: Color(0xFF5156E2),
+                          size: 16,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                if (preview.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final item in preview)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF6F7FB),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: const Color(0xFFE6E8F2),
+                            ),
+                          ),
+                          child: Text(
+                            item.name,
+                            style: const TextStyle(
+                              color: _navy,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      if (available.length > preview.length)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEEF0FF),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '+${available.length - preview.length} more',
+                            style: const TextStyle(
+                              color: Color(0xFF5156E2),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

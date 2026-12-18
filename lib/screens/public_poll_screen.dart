@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../models/dish.dart';
 import '../models/meal_plan.dart';
 import '../models/meal_slot.dart';
+import '../models/pantry_item.dart';
 import '../models/plan_tier.dart';
 import '../models/poll_option.dart';
 import '../models/user_vote.dart';
@@ -41,7 +43,87 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
 
   String? _busyOptionId;
   bool _updatingKitchen = false;
+  bool _quickNominating = false;
   String? _checkedCutoffSessionId;
+
+  Future<void> _handleQuickNominate(
+    Dish dish,
+    MealSlot mealSlot,
+    bool isChefMode,
+  ) async {
+    final account = ref.read(activeChefProvider);
+    if (account == null || _quickNominating) return;
+    setState(() => _quickNominating = true);
+    try {
+      final res = await ref.read(firestoreServiceProvider).submitFoodRequest(
+            mealSlot: mealSlot,
+            tier: widget.tier,
+            dishName: dish.name,
+            dishId: dish.id,
+            requesterId: account.id,
+            requesterName: account.name,
+            householdId: account.householdId,
+            isChefPick: isChefMode,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            res.autoLockedNow
+                ? '${dish.name} reached majority and auto-locked!'
+                : 'Nominated "${dish.name}" to the public poll!',
+          ),
+          backgroundColor: _navy,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$e'),
+            backgroundColor: AppColors.danger,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _quickNominating = false);
+    }
+  }
+
+  Future<void> _handleWithdraw(String sessionId, PollOption option) async {
+    final account = ref.read(activeChefProvider);
+    if (account == null) return;
+    setState(() => _busyOptionId = option.id);
+    try {
+      await ref.read(firestoreServiceProvider).withdrawOwnPollOption(
+            sessionId: sessionId,
+            optionId: option.id,
+            userId: account.id,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Withdrew "${option.dishName}" from the poll.'),
+          backgroundColor: _navy,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$e'),
+            backgroundColor: AppColors.danger,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyOptionId = null);
+    }
+  }
 
   Future<void> _handleVote(String sessionId, PollOption option) async {
     final account = ref.read(activeChefProvider);
@@ -201,6 +283,17 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
     final optionsAsync = ref.watch(pollOptionsStreamProvider(sessionId));
     final myVoteAsync = ref.watch(currentUserPollVoteProvider(sessionId));
     final plansAsync = ref.watch(todayAllMealPlansProvider);
+    final pantryItems =
+        ref.watch(pantryItemsStreamProvider).valueOrNull ?? const <PantryItem>[];
+    final allDishes =
+        ref.watch(allDishesStreamProvider).valueOrNull ?? const <Dish>[];
+    final menuDishes = allDishes
+        .where((d) =>
+            d.isActive &&
+            d.tiers.contains(widget.tier) &&
+            SmartDishMatch.evaluate(d, pantryItems).isCookableNow)
+        .toList();
+    final currentUserId = ref.watch(activeChefProvider)?.id ?? '';
 
     final VotingSession? session = sessionAsync.valueOrNull;
     final UserVote? myVote = myVoteAsync.valueOrNull;
@@ -229,7 +322,7 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
       backgroundColor: Colors.white,
       floatingActionButton: !isLocked
           ? Padding(
-              padding: EdgeInsets.only(bottom: widget.showBackButton ? 0 : 88),
+              padding: EdgeInsets.only(bottom: widget.showBackButton ? 6 : 82),
               child: SmoothTapScale(
                 child: FloatingActionButton.extended(
                   onPressed: () => showRequestFoodSheet(
@@ -264,7 +357,7 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -372,7 +465,7 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                               ),
                           ],
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 16),
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -452,13 +545,19 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                         data: (options) {
                           if (options.isEmpty) {
                             return Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(28),
+                              child: SingleChildScrollView(
+                                padding: EdgeInsets.fromLTRB(
+                                  24,
+                                  16,
+                                  24,
+                                  widget.showBackButton ? 100 : 172,
+                                ),
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    const FlameMascot(size: 132),
-                                    const SizedBox(height: 14),
+                                    const FlameMascot(size: 120),
+                                    const SizedBox(height: 12),
                                     const Text(
                                       'No dishes requested yet',
                                       style: TextStyle(
@@ -512,6 +611,52 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                                         ),
                                       ),
                                     ],
+                                    if (!isLocked && menuDishes.isNotEmpty) ...[
+                                      const SizedBox(height: 22),
+                                      const Text(
+                                        'Quick nominate from menu:',
+                                        style: TextStyle(
+                                          color: _bodySubtext,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                        alignment: WrapAlignment.center,
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        children: menuDishes.take(4).map((dish) {
+                                          return ActionChip(
+                                            avatar: const Icon(
+                                              Icons.add_rounded,
+                                              size: 16,
+                                              color: _indigo,
+                                            ),
+                                            label: Text(
+                                              dish.name,
+                                              style: const TextStyle(
+                                                color: _navy,
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            backgroundColor:
+                                                const Color(0xFFF2F3F8),
+                                            side: const BorderSide(
+                                              color: Color(0xFFDCE0EE),
+                                            ),
+                                            onPressed: _quickNominating
+                                                ? null
+                                                : () => _handleQuickNominate(
+                                                      dish,
+                                                      mealSlot,
+                                                      isChefMode,
+                                                    ),
+                                          );
+                                        }).toList(),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -534,17 +679,17 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                           return ListView.separated(
                             padding: EdgeInsets.fromLTRB(
                               20,
-                              14,
+                              18,
                               20,
-                              widget.showBackButton ? 96 : 168,
+                              widget.showBackButton ? 104 : 156,
                             ),
                             itemCount: options.length + (isLocked ? 0 : 1),
                             separatorBuilder: (_, __) =>
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 14),
                             itemBuilder: (context, rawIndex) {
                               if (!isLocked && rawIndex == 0) {
                                 return const Padding(
-                                  padding: EdgeInsets.only(bottom: 2),
+                                  padding: EdgeInsets.only(bottom: 2, left: 2),
                                   child: Text(
                                     'Tap any dish to vote — switch anytime before cutoff.',
                                     style: TextStyle(
@@ -571,6 +716,12 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                                   ? (opt.voteCount / totalVotes).clamp(0.0, 1.0)
                                   : 0.0;
 
+                              final canWithdraw = !isLocked &&
+                                  !opt.isRemovedByChef &&
+                                  currentUserId.isNotEmpty &&
+                                  opt.requestedById == currentUserId &&
+                                  opt.voteCount <= 1;
+
                               return _PollOptionCard(
                                 option: opt,
                                 voteRatio: ratio,
@@ -579,9 +730,12 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                                 isLeading: isLeading,
                                 isPollLocked: isLocked,
                                 isChefMode: isChefMode,
+                                canWithdraw: canWithdraw,
                                 isBusy: _busyOptionId == opt.id,
                                 needsTieBreak: session?.needsTieBreak == true,
                                 onVote: () => _handleVote(sessionId, opt),
+                                onWithdraw: () =>
+                                    _handleWithdraw(sessionId, opt),
                                 onChefLock: () =>
                                     _handleChefLock(sessionId, opt),
                                 onChefRemove: () =>
@@ -654,9 +808,11 @@ class _PollOptionCard extends StatelessWidget {
   final bool isLeading;
   final bool isPollLocked;
   final bool isChefMode;
+  final bool canWithdraw;
   final bool isBusy;
   final bool needsTieBreak;
   final VoidCallback onVote;
+  final VoidCallback? onWithdraw;
   final VoidCallback onChefLock;
   final VoidCallback onChefRemove;
 
@@ -668,9 +824,11 @@ class _PollOptionCard extends StatelessWidget {
     this.isLeading = false,
     required this.isPollLocked,
     required this.isChefMode,
+    this.canWithdraw = false,
     required this.isBusy,
     required this.needsTieBreak,
     required this.onVote,
+    this.onWithdraw,
     required this.onChefLock,
     required this.onChefRemove,
   });
@@ -682,7 +840,7 @@ class _PollOptionCard extends StatelessWidget {
     return Opacity(
       opacity: removed ? 0.55 : 1.0,
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           color: _navy,
           borderRadius: BorderRadius.circular(20),
@@ -702,7 +860,7 @@ class _PollOptionCard extends StatelessWidget {
                 color: AppColors.success,
                 icon: Icons.workspace_premium_rounded,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
             ],
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -809,7 +967,7 @@ class _PollOptionCard extends StatelessWidget {
             ),
 
             if (!removed) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
@@ -833,6 +991,30 @@ class _PollOptionCard extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+            ],
+
+            if (canWithdraw && !isChefMode && onWithdraw != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: isBusy ? null : onWithdraw,
+                  style: TextButton.styleFrom(
+                    foregroundColor: _periwinkleMuted,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(Icons.undo_rounded, size: 15),
+                  label: const Text(
+                    'Withdraw request',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
               ),
             ],
 

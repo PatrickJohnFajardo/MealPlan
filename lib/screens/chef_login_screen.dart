@@ -24,7 +24,6 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
   static const _mutedText = Color(0xFF7A7F9A);
   static const _subtleBg = Color(0xFFF4F5FA);
 
-  bool _isChefLogin = false;
   bool _isSigningIn = false;
   String? _errorMessage;
 
@@ -94,42 +93,45 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
   Future<void> _completeSignIn(User user) async {
     final displayName = (user.displayName?.trim().isNotEmpty == true)
         ? user.displayName!.trim()
-        : (user.email?.split('@').first ?? 'Chef');
+        : (user.email?.split('@').first ?? 'User');
 
     final firestore = ref.read(firestoreServiceProvider);
-    ChefAccount? existing = await firestore.getChefById(user.uid);
-    final chosenRole = _isChefLogin ? 'chef' : 'voter';
+    final ChefAccount? existing = await firestore.getChefById(user.uid);
 
-    late final ChefAccount chef;
-    if (existing != null) {
-      chef = existing.isAdmin
-          ? existing
-          : existing.copyWith(
-              role: chosenRole,
-              firebaseUid: user.uid,
-            );
-      if (!existing.isAdmin && existing.role != chosenRole) {
-        try {
-          await firestore.saveChef(chef);
-        } catch (_) {}
+    // Enforce two-app separation: CHOMP User App is strictly for voters.
+    // Never overwrite an existing chef/admin/helper account's role.
+    if (existing != null && !existing.isVoter) {
+      await FirebaseAuth.instance.signOut();
+      if (mounted) {
+        setState(() {
+          _isSigningIn = false;
+          _errorMessage =
+              'This account is registered as Kitchen Staff (${existing.roleDisplayLabel}). Please use the CHOMP Kitchen app, or sign in with a User account.';
+        });
       }
+      return;
+    }
+
+    late final ChefAccount account;
+    if (existing != null) {
+      account = existing.copyWith(firebaseUid: user.uid);
     } else {
-      chef = ChefAccount(
+      account = ChefAccount(
         id: user.uid,
         name: displayName,
         phone: user.phoneNumber ?? '',
         pin: '',
         isAdmin: false,
         isActive: true,
-        role: chosenRole,
+        role: 'voter',
         firebaseUid: user.uid,
       );
       try {
-        await firestore.saveChef(chef);
+        await firestore.saveChef(account);
       } catch (_) {}
     }
 
-    final inactiveError = chef.validateLoginEligibility();
+    final inactiveError = account.validateLoginEligibility();
     if (inactiveError != null) {
       await FirebaseAuth.instance.signOut();
       if (mounted) {
@@ -144,17 +146,17 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
     if (!mounted) return;
     setState(() => _isSigningIn = false);
     ref.invalidate(allDishesStreamProvider);
+    ref.invalidate(pantryItemsStreamProvider);
     ref.invalidate(todayAllMealPlansProvider);
     ref.invalidate(mealPlanHistoryProvider);
     ref.invalidate(notificationsStreamProvider);
-    ref.read(activeViewModeProvider.notifier).state =
-        _isChefLogin ? AppViewMode.chef : AppViewMode.user;
-    ref.read(clockInCompletedProvider.notifier).state = !_isChefLogin;
-    ref.read(activeChefProvider.notifier).state = chef;
+    ref.read(activeViewModeProvider.notifier).state = AppViewMode.user;
+    ref.read(clockInCompletedProvider.notifier).state = true;
+    ref.read(activeChefProvider.notifier).state = account;
   }
 
   Future<void> _showPhoneAuthSheet() async {
-    bool isSignUp = !_isChefLogin;
+    bool isSignUp = true;
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final pinCtrl = TextEditingController();
@@ -398,6 +400,11 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                                         'Account not found. Try User Sign Up instead.',
                                       );
                                     }
+                                    if (!found.isVoter) {
+                                      throw StateError(
+                                        'Kitchen staff (${found.roleDisplayLabel}) should log in on the CHOMP Kitchen app.',
+                                      );
+                                    }
                                     final err =
                                         found.validateLoginEligibility();
                                     if (err != null) {
@@ -420,12 +427,10 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                                   if (!mounted) return;
                                   ref
                                       .read(activeViewModeProvider.notifier)
-                                      .state = account.isChefOrAdmin
-                                      ? AppViewMode.chef
-                                      : AppViewMode.user;
+                                      .state = AppViewMode.user;
                                   ref
                                       .read(clockInCompletedProvider.notifier)
-                                      .state = account.isVoter;
+                                      .state = true;
                                   ref.read(activeChefProvider.notifier).state =
                                       account;
                                 } on ArgumentError catch (e) {
@@ -511,126 +516,16 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        Text(
-                          _isChefLogin
-                              ? 'Sign in to plan your meals, manage dishes,\nand track kitchen requests.'
-                              : 'Vote on today\'s public poll, request dishes,\nand track when your meal is ready.',
+                        const Text(
+                          'Vote on today\'s public poll, browse kitchen stocks,\nand track when your meal is ready.',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: _mutedText,
                             fontSize: 14.5,
                             height: 1.45,
                           ),
                         ),
-                        const SizedBox(height: 22),
-
-                        // Role Switch before login: User vs Chef
-                        Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            color: _subtleBg,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: const Color(0xFFDCE0EE),
-                              width: 1.2,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: GestureDetector(
-                                  onTap: () => setState(() {
-                                    _isChefLogin = false;
-                                    _errorMessage = null;
-                                  }),
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 180),
-                                    curve: Curves.easeOutCubic,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 11,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: !_isChefLogin
-                                          ? _navy
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          Icons.how_to_vote_rounded,
-                                          size: 17,
-                                          color: !_isChefLogin
-                                              ? _periwinkle
-                                              : _mutedText,
-                                        ),
-                                        const SizedBox(width: 7),
-                                        Text(
-                                          'User',
-                                          style: TextStyle(
-                                            color: !_isChefLogin
-                                                ? Colors.white
-                                                : _mutedText,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: GestureDetector(
-                                  onTap: () => setState(() {
-                                    _isChefLogin = true;
-                                    _errorMessage = null;
-                                  }),
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 180),
-                                    curve: Curves.easeOutCubic,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 11,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: _isChefLogin
-                                          ? _navy
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          Icons.restaurant_rounded,
-                                          size: 17,
-                                          color: _isChefLogin
-                                              ? _periwinkle
-                                              : _mutedText,
-                                        ),
-                                        const SizedBox(width: 7),
-                                        Text(
-                                          'Chef',
-                                          style: TextStyle(
-                                            color: _isChefLogin
-                                                ? Colors.white
-                                                : _mutedText,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 24),
 
                         if (_errorMessage != null) ...[
                           Container(
@@ -685,12 +580,10 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                                       child: const _GoogleGLogo(size: 22),
                                     ),
                                     const SizedBox(width: 16),
-                                    Expanded(
+                                    const Expanded(
                                       child: Text(
-                                        _isChefLogin
-                                            ? 'Continue with Google as Chef'
-                                            : 'Continue with Google as User',
-                                        style: const TextStyle(
+                                        'Continue with Google',
+                                        style: TextStyle(
                                           color: Colors.white,
                                           fontSize: 15.5,
                                           fontWeight: FontWeight.w700,
@@ -743,11 +636,9 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
                                 size: 19,
                                 color: _periwinkle,
                               ),
-                              label: Text(
-                                _isChefLogin
-                                    ? 'Chef Phone Login'
-                                    : 'User Sign Up / Phone Login',
-                                style: const TextStyle(
+                              label: const Text(
+                                'User Sign Up / Phone Login',
+                                style: TextStyle(
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w700,
                                 ),

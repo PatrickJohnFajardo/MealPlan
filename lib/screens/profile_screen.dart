@@ -30,9 +30,9 @@ class ProfileScreen extends ConsumerWidget {
     final chef = ref.watch(activeChefProvider);
     final viewMode = ref.watch(effectiveViewModeProvider);
     final notificationsEnabled = ref.watch(notificationsEnabledProvider);
-    // TODO: Enforce admin restriction server-side in firestore.rules (currently enforced in app UI only).
-    final isAdmin = chef != null && (chef.isAdmin || chef.id == 'chef_1');
-    final canSwitchMode = chef != null && chef.isChefOrAdmin;
+    final isChefMode = viewMode == AppViewMode.chef;
+    final isAdmin = isChefMode && chef != null && (chef.isAdmin || chef.id == 'chef_1');
+    final canSwitchMode = isChefMode && chef != null && chef.isChefOrAdmin;
     final name = chef == null ? 'Chef' : _titleCase(chef.name);
     final initials = name
         .split(' ')
@@ -136,14 +136,31 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                         const SizedBox(width: 14),
                         Expanded(
-                          child: Text(
-                            name,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (chef != null) ...[
+                                const SizedBox(height: 4),
+                                AppBadge(
+                                  label: chef.roleDisplayLabel,
+                                  color: chef.isChefOrAdmin
+                                      ? _periwinkle
+                                      : AppColors.success,
+                                  icon: chef.isChefOrAdmin
+                                      ? Icons.restaurant_rounded
+                                      : Icons.how_to_vote_rounded,
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -258,9 +275,9 @@ class ProfileScreen extends ConsumerWidget {
                     const SizedBox(height: 20),
                   ],
 
-                  const Text(
-                    'Attendance & Alerts',
-                    style: TextStyle(
+                  Text(
+                    canSwitchMode ? 'Attendance & Alerts' : 'Alerts',
+                    style: const TextStyle(
                       color: Color(0xFFD4D7E8),
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
@@ -278,7 +295,7 @@ class ProfileScreen extends ConsumerWidget {
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
-                        if (chef != null) ...[
+                        if (chef != null && chef.isChefOrAdmin) ...[
                           _TimeInCard(chefId: chef.id, chefName: name),
                           Divider(
                             color: _navy.withValues(alpha: 0.75),

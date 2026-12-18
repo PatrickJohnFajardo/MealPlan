@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_options.dart';
 import 'providers/providers.dart';
 import 'screens/chef_login_screen.dart';
-import 'screens/clock_in_screen.dart';
 import 'screens/main_shell.dart';
 import 'services/update_service.dart';
 import 'theme/app_theme.dart';
@@ -80,10 +79,6 @@ class _ChefAppRootState extends ConsumerState<ChefAppRoot> {
     final activeChef = ref.watch(activeChefProvider);
     if (activeChef == null) {
       return const ChefLoginScreen();
-    }
-    final clockInDone = ref.watch(clockInCompletedProvider);
-    if (!clockInDone) {
-      return const ClockInScreen();
     }
     return const MainShell();
   }

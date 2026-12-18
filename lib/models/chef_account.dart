@@ -8,7 +8,7 @@ class ChefAccount {
   final bool isActive;
   final String householdId;
   final String householdName;
-  final String role; // 'admin' | 'chef' | 'voter'
+  final String role; // 'admin' | 'chef' | 'helper' | 'voter'
   final bool pushNotificationsEnabled;
   final String firebaseUid;
 
@@ -27,17 +27,24 @@ class ChefAccount {
     this.firebaseUid = '',
   });
 
-  /// True for Kitchen Chefs and Administrators (eligible for Chef Console + Role Switcher).
+  /// True for Kitchen Chefs and Administrators.
   bool get isChefOrAdmin =>
       isAdmin || role == 'admin' || role == 'chef';
 
+  /// True for Kitchen Helpers (can manage Pantry & Market List and view Kitchen Queue).
+  bool get isHelper => role == 'helper';
+
+  /// True for any Merchant / Kitchen staff (`admin`, `chef`, or `helper`).
+  bool get isKitchenStaff => isChefOrAdmin || isHelper;
+
   /// True for standard food-requesting / voting Users.
-  bool get isVoter => !isChefOrAdmin;
+  bool get isVoter => !isKitchenStaff;
 
   /// Human-readable badge label for Profile and headers.
   String get roleDisplayLabel {
     if (isAdmin || role == 'admin') return 'Admin';
     if (role == 'chef') return 'Chef';
+    if (role == 'helper') return 'Helper';
     return 'User';
   }
 

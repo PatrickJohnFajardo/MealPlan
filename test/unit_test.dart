@@ -5,6 +5,7 @@ import 'package:meal_voter/models/chef_account.dart';
 import 'package:meal_voter/models/dish.dart';
 import 'package:meal_voter/models/meal_plan.dart';
 import 'package:meal_voter/models/meal_slot.dart';
+import 'package:meal_voter/models/pantry_item.dart';
 import 'package:meal_voter/models/plan_tier.dart';
 import 'package:meal_voter/models/poll_option.dart';
 import 'package:meal_voter/models/voting_session.dart';
@@ -592,11 +593,11 @@ void main() {
       expect(roundTripped.isVoter, isTrue);
     });
 
-    test('effectiveViewModeProvider locks voters to user mode and lets chefs switch', () {
+    test('effectiveViewModeProvider locks CHOMP User App to user mode', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      // Voter is always locked to user mode even if activeViewModeProvider is chef
+      // Voter is always locked to user mode
       container.read(activeChefProvider.notifier).state = const ChefAccount(
         id: 'user_1',
         name: 'Alex',
@@ -606,12 +607,39 @@ void main() {
       container.read(activeViewModeProvider.notifier).state = AppViewMode.chef;
       expect(container.read(effectiveViewModeProvider), AppViewMode.user);
 
-      // Chef can switch freely between chef and user modes
+      // Even if activeViewModeProvider changes, dedicated User App stays in user mode
       container.read(activeChefProvider.notifier).state = ChefAccount.chef2;
-      expect(container.read(effectiveViewModeProvider), AppViewMode.chef);
-
-      container.read(activeViewModeProvider.notifier).state = AppViewMode.user;
       expect(container.read(effectiveViewModeProvider), AppViewMode.user);
+    });
+
+    test('SmartDishMatch auto-disables dishes when required pantry item is out of stock', () {
+      const sinigang = Dish(
+        id: 'd1',
+        name: 'Pork Sinigang',
+        family: 'Sinigang',
+        category: 'Main',
+        requiredIngredients: ['Pork Belly', 'Kangkong'],
+      );
+      const adobo = Dish(
+        id: 'd2',
+        name: 'Chicken Adobo',
+        family: 'Adobo',
+        category: 'Main',
+        requiredIngredients: ['Chicken'],
+      );
+
+      final pantry = [
+        PantryItem(id: 'p1', name: 'Pork Belly', status: StockStatus.outOfStock),
+        PantryItem(id: 'p2', name: 'Kangkong', status: StockStatus.inStock),
+        PantryItem(id: 'p3', name: 'Chicken', status: StockStatus.inStock),
+      ];
+
+      final sinigangMatch = SmartDishMatch.evaluate(sinigang, pantry);
+      final adoboMatch = SmartDishMatch.evaluate(adobo, pantry);
+
+      expect(sinigangMatch.isCookableNow, isFalse);
+      expect(sinigangMatch.missingIngredients, ['Pork Belly']);
+      expect(adoboMatch.isCookableNow, isTrue);
     });
   });
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/dish.dart';
 import '../models/meal_slot.dart';
+import '../models/pantry_item.dart';
 import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
@@ -14,6 +15,7 @@ Future<bool?> showRequestFoodSheet(
   BuildContext context, {
   PlanTier? initialTier,
   MealSlot? initialSlot,
+  Dish? initialDish,
 }) {
   return showModalBottomSheet<bool>(
     context: context,
@@ -22,6 +24,7 @@ Future<bool?> showRequestFoodSheet(
     builder: (_) => _RequestFoodSheet(
       initialTier: initialTier,
       initialSlot: initialSlot,
+      initialDish: initialDish,
     ),
   );
 }
@@ -29,10 +32,12 @@ Future<bool?> showRequestFoodSheet(
 class _RequestFoodSheet extends ConsumerStatefulWidget {
   final PlanTier? initialTier;
   final MealSlot? initialSlot;
+  final Dish? initialDish;
 
   const _RequestFoodSheet({
     this.initialTier,
     this.initialSlot,
+    this.initialDish,
   });
 
   @override
@@ -54,6 +59,7 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
   Dish? _selectedCatalogDish;
   bool _submitting = false;
   String? _error;
+  String? _outOfStockHint;
 
   @override
   void initState() {
@@ -61,6 +67,10 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
     _selectedTier =
         widget.initialTier ?? ref.read(selectedTierProvider) ?? PlanTier.standard;
     _selectedSlot = widget.initialSlot ?? ref.read(selectedMealSlotProvider);
+    if (widget.initialDish != null) {
+      _selectedCatalogDish = widget.initialDish;
+      _dishController.text = widget.initialDish!.name;
+    }
   }
 
   @override
@@ -170,11 +180,13 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final menuAsync = ref.watch(tierMenuProvider(_selectedTier));
+    final allDishesAsync = ref.watch(allDishesStreamProvider);
+    final pantryItems =
+        ref.watch(pantryItemsStreamProvider).valueOrNull ?? const <PantryItem>[];
     final query = _dishController.text.trim().toLowerCase();
 
     return Container(
-      padding: EdgeInsets.fromLTRB(22, 14, 22, 22 + bottomInset),
+      padding: EdgeInsets.fromLTRB(24, 14, 24, 24 + bottomInset),
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -214,7 +226,7 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                   fontSize: 13,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
 
               // Slot pill toggle (matching Jher's Course Category toggle)
               Container(
@@ -236,7 +248,7 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
@@ -293,16 +305,32 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
 
               const SizedBox(height: 12),
 
-              // Menu autocomplete suggestions
-              menuAsync.when(
-                data: (dishes) {
+              // Menu autocomplete suggestions (live-synced with CHOMP Kitchen stock availability)
+              allDishesAsync.when(
+                data: (allDishes) {
+                  final tierDishes = allDishes
+                      .where((d) =>
+                          d.isActive && d.tiers.contains(_selectedTier))
+                      .toList();
+                  final matches = tierDishes
+                      .map((d) => SmartDishMatch.evaluate(d, pantryItems))
+                      .toList()
+                    ..sort((a, b) {
+                      if (a.isCookableNow != b.isCookableNow) {
+                        return a.isCookableNow ? -1 : 1;
+                      }
+                      return a.dish.name
+                          .toLowerCase()
+                          .compareTo(b.dish.name.toLowerCase());
+                    });
+
                   final filtered = query.isEmpty
-                      ? dishes.take(6).toList()
-                      : dishes
-                          .where((d) =>
-                              d.name.toLowerCase().contains(query) ||
-                              d.family.toLowerCase().contains(query))
-                          .take(6)
+                      ? matches.take(8).toList()
+                      : matches
+                          .where((m) =>
+                              m.dish.name.toLowerCase().contains(query) ||
+                              m.dish.family.toLowerCase().contains(query))
+                          .take(8)
                           .toList();
 
                   if (filtered.isEmpty) {
@@ -324,9 +352,59 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
-                        children: filtered.map((dish) {
+                        children: filtered.map((match) {
+                          final dish = match.dish;
+                          final cookable = match.isCookableNow;
                           final isSelected =
-                              _selectedCatalogDish?.id == dish.id;
+                              cookable && _selectedCatalogDish?.id == dish.id;
+
+                          if (!cookable) {
+                            return GestureDetector(
+                              onTap: () => setState(() {
+                                _outOfStockHint =
+                                    '${dish.name} is out of stock (missing: ${match.missingIngredients.join(', ')}). Pick another dish or type a custom craving.';
+                              }),
+                              child: Opacity(
+                                opacity: 0.62,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _subtleBg,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: _borderColor),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        dish.name,
+                                        style: const TextStyle(
+                                          color: _mutedText,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          decoration:
+                                              TextDecoration.lineThrough,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Text(
+                                        'Out of Stock',
+                                        style: TextStyle(
+                                          color: _navy,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+
                           return ActionChip(
                             label: Text(
                               dish.name,
@@ -345,11 +423,34 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                                 _selectedCatalogDish = dish;
                                 _dishController.text = dish.name;
                                 _error = null;
+                                _outOfStockHint = null;
                               });
                             },
                           );
                         }).toList(),
                       ),
+                      if (_outOfStockHint != null) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _subtleBg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: _borderColor),
+                          ),
+                          child: Text(
+                            _outOfStockHint!,
+                            style: const TextStyle(
+                              color: _navy,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                     ],
                   );

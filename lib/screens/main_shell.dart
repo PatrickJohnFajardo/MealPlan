@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_notification.dart';
 import '../models/plan_tier.dart';
+import '../models/voting_session.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../services/push_notification_service.dart';
@@ -13,7 +14,7 @@ import 'history_screen.dart';
 import 'menu_management_screen.dart';
 import 'profile_screen.dart';
 import 'public_poll_screen.dart';
-import 'tier_selection_screen.dart';
+import 'tier_selection_screen.dart' hide selectedMealSlotProvider;
 
 /// Currently selected bottom-nav tab (0 = Home, 1 = Search/Catalog, 3 = History, 4 = Profile).
 final navIndexProvider = StateProvider<int>((ref) => 0);
@@ -74,6 +75,23 @@ class _MainShellState extends ConsumerState<MainShell> {
     final viewMode = ref.watch(effectiveViewModeProvider);
     final isUserMode = viewMode == AppViewMode.user;
     final selectedTier = ref.watch(selectedTierProvider) ?? PlanTier.standard;
+    final mealSlot = ref.watch(selectedMealSlotProvider);
+    final firestore = ref.watch(firestoreServiceProvider);
+    final pollSessionId = VotingSession.buildSessionId(
+      date: firestore.todayString,
+      mealSlot: mealSlot,
+      tier: selectedTier,
+    );
+    final activeOptions = isUserMode
+        ? (ref.watch(pollOptionsStreamProvider(pollSessionId)).valueOrNull ??
+                const [])
+            .where((o) => o.isActive)
+            .toList()
+        : const [];
+    final myVote = isUserMode
+        ? ref.watch(currentUserPollVoteProvider(pollSessionId)).valueOrNull
+        : null;
+    final showPollDot = isUserMode && activeOptions.isNotEmpty && myVote == null;
     final index = ref.watch(navIndexProvider);
     final stackIndex = switch (index) {
       1 => 1,
@@ -127,6 +145,7 @@ class _MainShellState extends ConsumerState<MainShell> {
           : AppBottomNav(
               currentIndex: index,
               isUserMode: isUserMode,
+              showPollDot: showPollDot,
               onTap: (i) {
                 if (i == 0 || i == 1 || i == 3 || i == 4 || i == 5) {
                   ref.read(navIndexProvider.notifier).state = i;
