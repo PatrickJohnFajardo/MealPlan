@@ -13,10 +13,12 @@ service cloud.firestore {
 
     /// True when the signed-in Firebase Auth user is explicitly registered as a
     /// non-admin `voter` (from the CHOMP User App).
+    /// Uses `.get(field, default)` so legacy chef docs without `role`/`isAdmin`
+    /// fields never throw a rule-evaluation error.
     function isVoterAccount() {
       return hasAccountDoc()
-        && get(/databases/$(database)/documents/chefs/$(request.auth.uid)).data.role == 'voter'
-        && get(/databases/$(database)/documents/chefs/$(request.auth.uid)).data.isAdmin != true;
+        && get(/databases/$(database)/documents/chefs/$(request.auth.uid)).data.get('role', '') == 'voter'
+        && get(/databases/$(database)/documents/chefs/$(request.auth.uid)).data.get('isAdmin', false) != true;
     }
 
     /// Allows Kitchen Staff (`admin`, `chef`, `helper`) and Phone+PIN staff
@@ -35,14 +37,14 @@ service cloud.firestore {
       allow create: if isKitchenStaff() || (
         isSignedIn()
         && request.auth.uid == chefId
-        && request.resource.data.role == 'voter'
-        && request.resource.data.isAdmin == false
+        && request.resource.data.get('role', '') == 'voter'
+        && request.resource.data.get('isAdmin', false) == false
       );
       allow update: if isKitchenStaff() || (
         isSignedIn()
         && request.auth.uid == chefId
-        && request.resource.data.role == 'voter'
-        && request.resource.data.isAdmin == false
+        && request.resource.data.get('role', '') == 'voter'
+        && request.resource.data.get('isAdmin', false) == false
       );
       allow delete: if isKitchenStaff();
     }
