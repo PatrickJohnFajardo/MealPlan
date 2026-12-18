@@ -123,6 +123,100 @@ class FilipinoPremiumMenu {
     ),
 
     // -------------------------------------------------------------------------
+    // Ilonggo Specialty Premium Mains (Saucy / Soup)
+    // -------------------------------------------------------------------------
+    Dish(
+      id: 'prem_ilonggo_kbl',
+      name: 'KBL (Kadyos, Baboy, at Langka)',
+      family: 'KBL',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Pork',
+      cookingStyle: 'Soup',
+      isSaucy: true,
+    ),
+    Dish(
+      id: 'prem_ilonggo_kmu',
+      name: 'Kadios, Manok, kag Ubad (KMU)',
+      family: 'KBL',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Chicken',
+      cookingStyle: 'Soup',
+      isSaucy: true,
+    ),
+    Dish(
+      id: 'prem_ilonggo_kansi',
+      name: 'Kansi (Ilonggo Beef Shank Soup)',
+      family: 'Kansi',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Beef',
+      cookingStyle: 'Soup',
+      isSaucy: true,
+    ),
+    Dish(
+      id: 'prem_ilonggo_lapaz_batchoy',
+      name: 'La Paz Batchoy',
+      family: 'Batchoy',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Pork',
+      cookingStyle: 'Soup',
+      isSaucy: true,
+    ),
+    Dish(
+      id: 'prem_ilonggo_pancit_molo',
+      name: 'Pancit Molo',
+      family: 'Molo',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Pork',
+      cookingStyle: 'Soup',
+      isSaucy: true,
+    ),
+    Dish(
+      id: 'prem_ilonggo_chicken_binakol',
+      name: 'Chicken Binakol (with Buko)',
+      family: 'Binakol',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Chicken',
+      cookingStyle: 'Soup',
+      isSaucy: true,
+    ),
+    Dish(
+      id: 'prem_ilonggo_linagpang_manok',
+      name: 'Linagpang na Manok',
+      family: 'Linagpang',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Chicken',
+      cookingStyle: 'Soup',
+      isSaucy: true,
+    ),
+    Dish(
+      id: 'prem_ilonggo_pinamalhan_isda',
+      name: 'Pinamalhan nga Isda',
+      family: 'Pinamalhan',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Fish',
+      cookingStyle: 'Braised',
+      isSaucy: true,
+    ),
+    Dish(
+      id: 'prem_ilonggo_ginataang_alimasag',
+      name: 'Ginataang Alimasag (Ilonggo Style)',
+      family: 'Ginataang Seafood',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Seafood',
+      cookingStyle: 'Stew',
+      isSaucy: true,
+    ),
+
+    // -------------------------------------------------------------------------
     // Dry / Grilled / Roasted / Fried Filipino Premium Mains (paired with Side)
     // -------------------------------------------------------------------------
     Dish(
@@ -227,6 +321,40 @@ class FilipinoPremiumMenu {
     ),
 
     // -------------------------------------------------------------------------
+    // Ilonggo Specialty Premium Mains (Dry / Grilled / Baked)
+    // -------------------------------------------------------------------------
+    Dish(
+      id: 'prem_ilonggo_baked_talaba',
+      name: 'Baked Talaba (Ilonggo Style)',
+      family: 'Talaba',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Seafood',
+      cookingStyle: 'Baked',
+      isSaucy: false,
+    ),
+    Dish(
+      id: 'prem_ilonggo_inasal_baboy',
+      name: 'Inasal na Baboy (Ilonggo Style)',
+      family: 'Inasal',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Pork',
+      cookingStyle: 'Grilled',
+      isSaucy: false,
+    ),
+    Dish(
+      id: 'prem_ilonggo_sinugba_bangus',
+      name: 'Sinugba nga Bangus (Stuffed)',
+      family: 'Bangus',
+      category: 'Main',
+      tiers: [PlanTier.premium],
+      protein: 'Fish',
+      cookingStyle: 'Grilled',
+      isSaucy: false,
+    ),
+
+    // -------------------------------------------------------------------------
     // Filipino Premium Side Dishes
     // -------------------------------------------------------------------------
     Dish(
@@ -288,6 +416,22 @@ class FilipinoPremiumMenu {
     Dish(
       id: 'prem_side_garlic_kangkong',
       name: 'Butter Garlic Kangkong',
+      family: 'Kangkong',
+      category: 'Side',
+      tiers: [PlanTier.premium],
+      cookingStyle: 'Sauteed',
+    ),
+    Dish(
+      id: 'prem_side_ilonggo_laswa',
+      name: 'Laswa (Ilonggo Vegetable Soup)',
+      family: 'Laswa',
+      category: 'Side',
+      tiers: [PlanTier.premium],
+      cookingStyle: 'Soup',
+    ),
+    Dish(
+      id: 'prem_side_ilonggo_apan_apan',
+      name: 'Apan-Apan (Ilonggo Kangkong)',
       family: 'Kangkong',
       category: 'Side',
       tiers: [PlanTier.premium],
