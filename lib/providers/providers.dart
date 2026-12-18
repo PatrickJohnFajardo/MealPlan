@@ -13,7 +13,6 @@ import '../models/voting_session.dart';
 import '../services/auth_service.dart';
 import '../services/filter_service.dart';
 import '../services/firestore_service.dart';
-import '../services/sheet_service.dart';
 import '../services/session_service.dart';
 
 // -----------------------------------------------------------------------------
@@ -24,7 +23,6 @@ final authServiceProvider = Provider<AuthService>((ref) => AuthService());
 final sessionServiceProvider = Provider<SessionService>((ref) => SessionService());
 final firestoreServiceProvider =
     Provider<FirestoreService>((ref) => FirestoreService());
-final sheetServiceProvider = Provider<SheetService>((ref) => SheetService());
 final filterServiceProvider =
     Provider<FilterService>((ref) => FilterService());
 

@@ -497,13 +497,25 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
       );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 112),
-      itemCount: filtered.length,
-      itemBuilder: (context, index) {
-        final dish = filtered[index];
-        return _buildDishCard(dish);
+    final lockedOutKeys = ref.watch(lockedOutDishKeysProvider);
+    final filterService = ref.read(filterServiceProvider);
+
+    return RefreshIndicator(
+      color: _navy,
+      onRefresh: () async {
+        ref.invalidate(allDishesStreamProvider);
+        ref.invalidate(recentWinnersProvider);
       },
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 112),
+        itemCount: filtered.length,
+        itemBuilder: (context, index) {
+          final dish = filtered[index];
+          final isRecent = filterService.isDishLockedOut(dish, lockedOutKeys);
+          return _buildDishCard(dish, isRecent: isRecent);
+        },
+      ),
     );
   }
 
@@ -580,7 +592,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     return dish.isMain ? LucideIcons.utensils : LucideIcons.salad;
   }
 
-  Widget _buildDishCard(Dish dish) {
+  Widget _buildDishCard(Dish dish, {bool isRecent = false}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(16, 16, 10, 16),
@@ -671,6 +683,23 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
                             color: _periwinkle,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    if (isRecent)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.warning.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'Recent (8d)',
+                          style: TextStyle(
+                            color: AppColors.warning,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),

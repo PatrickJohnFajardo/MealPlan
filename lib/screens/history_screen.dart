@@ -308,14 +308,21 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.only(bottom: 112),
-      itemCount: plans.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 14),
-      itemBuilder: (context, index) {
-        final plan = plans[index];
-        return _buildHistoryCard(context, plan);
+    return RefreshIndicator(
+      color: _navy,
+      onRefresh: () async {
+        ref.invalidate(mealPlanHistoryProvider);
       },
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 112),
+        itemCount: plans.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 14),
+        itemBuilder: (context, index) {
+          final plan = plans[index];
+          return _buildHistoryCard(context, plan);
+        },
+      ),
     );
   }
 

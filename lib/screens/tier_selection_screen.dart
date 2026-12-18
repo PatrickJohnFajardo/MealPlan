@@ -55,60 +55,70 @@ class TierSelectionScreen extends ConsumerWidget {
                           ..sort((a, b) => b.lockedAt.compareTo(a.lockedAt));
                     final activeLockedPlan =
                         lockedPlans.isNotEmpty ? lockedPlans.first : null;
-                    return ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 118),
-                      children: [
-                        for (final tier in const [
-                          PlanTier.fastFood,
-                          PlanTier.standard,
-                          PlanTier.premium,
-                        ]) ...[
-                          _buildTierCard(
-                            context,
-                            ref,
-                            tier: tier,
-                            plan: planMap[tier],
-                          ),
-                          const SizedBox(height: 14),
-                        ],
-                        const SizedBox(height: 6),
-                        _buildStatusCard(
-                          mealSlot: mealSlot,
-                          activePlan: activeLockedPlan,
-                          isUserMode: isUserMode,
-                        ),
-                        const SizedBox(height: 22),
-                        const Text(
-                          'Choose Meal Slot',
-                          style: TextStyle(
-                            color: _navy,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _buildMealSlotCard(
-                                ref: ref,
-                                label: 'Lunch',
-                                icon: Icons.wb_sunny_outlined,
-                                selected: mealSlot == 'Lunch',
-                              ),
+                    return RefreshIndicator(
+                      color: _navy,
+                      onRefresh: () async {
+                        ref.invalidate(todayAllMealPlansProvider);
+                        ref.invalidate(recentWinnersProvider);
+                      },
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 22, 20, 118),
+                        children: [
+                          for (final tier in const [
+                            PlanTier.fastFood,
+                            PlanTier.standard,
+                            PlanTier.premium,
+                          ]) ...[
+                            _buildTierCard(
+                              context,
+                              ref,
+                              tier: tier,
+                              plan: planMap[tier],
                             ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: _buildMealSlotCard(
-                                ref: ref,
-                                label: 'Dinner',
-                                icon: Icons.bakery_dining_outlined,
-                                selected: mealSlot == 'Dinner',
-                              ),
-                            ),
+                            const SizedBox(height: 14),
                           ],
-                        ),
-                      ],
+                          const SizedBox(height: 6),
+                          _buildStatusCard(
+                            context: context,
+                            ref: ref,
+                            mealSlot: mealSlot,
+                            activePlan: activeLockedPlan,
+                            isUserMode: isUserMode,
+                          ),
+                          const SizedBox(height: 22),
+                          const Text(
+                            'Choose Meal Slot',
+                            style: TextStyle(
+                              color: _navy,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildMealSlotCard(
+                                  ref: ref,
+                                  label: 'Lunch',
+                                  icon: Icons.wb_sunny_outlined,
+                                  selected: mealSlot == 'Lunch',
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: _buildMealSlotCard(
+                                  ref: ref,
+                                  label: 'Dinner',
+                                  icon: Icons.bakery_dining_outlined,
+                                  selected: mealSlot == 'Dinner',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     );
                   },
                   loading: () => const Center(
@@ -460,6 +470,9 @@ class TierSelectionScreen extends ConsumerWidget {
     );
     final pollOptions =
         ref.watch(pollOptionsStreamProvider(sessionId)).valueOrNull ?? const [];
+    final pollSession =
+        ref.watch(activePublicPollSessionProvider(tier)).valueOrNull;
+    final needsTieBreak = !isLocked && pollSession?.needsTieBreak == true;
     final activeOptions = pollOptions.where((o) => o.isActive).toList();
     final totalVotes =
         activeOptions.fold<int>(0, (sum, o) => sum + o.voteCount);
@@ -553,31 +566,53 @@ class TierSelectionScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    if (isUserMode && !isLocked)
+                    if (needsTieBreak)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 13,
-                          vertical: 7,
+                          horizontal: 10,
+                          vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: _periwinkle,
+                          color: AppColors.warning.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: AppColors.warning.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        child: const Text(
+                          'Tie-Break',
+                          style: TextStyle(
+                            color: AppColors.warning,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      )
+                    else if (!isLocked && activeOptions.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _periwinkle.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(999),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              'Vote',
-                              style: TextStyle(
+                              '${activeOptions.length} req',
+                              style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 12.5,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            SizedBox(width: 4),
-                            Icon(
+                            const SizedBox(width: 4),
+                            const Icon(
                               Icons.arrow_forward_rounded,
-                              color: Colors.white,
+                              color: _periwinkle,
                               size: 14,
                             ),
                           ],
@@ -617,11 +652,25 @@ class TierSelectionScreen extends ConsumerWidget {
   }
 
   Widget _buildStatusCard({
+    required BuildContext context,
+    required WidgetRef ref,
     required String mealSlot,
     required MealPlan? activePlan,
     required bool isUserMode,
   }) {
     final status = activePlan?.kitchenStatus;
+    final KitchenStatus? nextStatus = switch (status) {
+      KitchenStatus.pending => KitchenStatus.cooking,
+      KitchenStatus.cooking => KitchenStatus.ready,
+      KitchenStatus.ready => KitchenStatus.served,
+      _ => null,
+    };
+    final String nextActionLabel = switch (status) {
+      KitchenStatus.pending => 'Start Cooking',
+      KitchenStatus.cooking => 'Mark Ready ✓',
+      KitchenStatus.ready => 'Mark Served ✓',
+      _ => '',
+    };
     final badgeLabel = status != null ? status.badgeLabel : 'Waiting';
     final badgeBg = (status == KitchenStatus.ready ||
             status == KitchenStatus.served)
@@ -725,6 +774,56 @@ class TierSelectionScreen extends ConsumerWidget {
               ),
             ),
           ),
+          if (!isUserMode && activePlan != null && nextStatus != null) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () async {
+                  try {
+                    await ref
+                        .read(firestoreServiceProvider)
+                        .updateKitchenStatus(
+                          date: activePlan.date,
+                          tier: activePlan.tier,
+                          mealSlot: activePlan.mealSlot,
+                          docId: activePlan.resolvedId,
+                          status: nextStatus,
+                        );
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Could not update status: $e'),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  }
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: _navy,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                icon: const Icon(
+                  Icons.play_arrow_rounded,
+                  size: 18,
+                  color: _periwinkle,
+                ),
+                label: Text(
+                  nextActionLabel,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

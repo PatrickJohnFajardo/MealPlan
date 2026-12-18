@@ -6,36 +6,73 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function hasAccountDoc() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/chefs/$(request.auth.uid));
+    }
+
+    /// True when the signed-in Firebase Auth user is explicitly registered as a
+    /// non-admin `voter` (from the CHOMP User App).
+    function isVoterAccount() {
+      return hasAccountDoc()
+        && get(/databases/$(database)/documents/chefs/$(request.auth.uid)).data.role == 'voter'
+        && get(/databases/$(database)/documents/chefs/$(request.auth.uid)).data.isAdmin != true;
+    }
+
+    /// Allows Kitchen Staff (`admin`, `chef`, `helper`) and Phone+PIN staff
+    /// sessions while blocking Voter accounts from mutating kitchen-only data.
+    function isKitchenStaff() {
+      return isSignedIn() && !isVoterAccount();
+    }
+
     // -------------------------------------------------------------------
-    // Chefs / Household Members (Profiles, Roles, Push Preferences)
+    // Chefs / Household Members (`chefs/{accountId}`)
     // -------------------------------------------------------------------
     match /chefs/{chefId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      // Kitchen staff can manage accounts; voters may only create/update their
+      // own profile and cannot escalate their role or isAdmin flag.
+      allow create: if isKitchenStaff() || (
+        isSignedIn()
+        && request.auth.uid == chefId
+        && request.resource.data.role == 'voter'
+        && request.resource.data.isAdmin == false
+      );
+      allow update: if isKitchenStaff() || (
+        isSignedIn()
+        && request.auth.uid == chefId
+        && request.resource.data.role == 'voter'
+        && request.resource.data.isAdmin == false
+      );
+      allow delete: if isKitchenStaff();
     }
 
     // -------------------------------------------------------------------
-    // Daily Attendance (Full Day / Half Day Clock-in & Calendar)
+    // Daily Attendance (`attendance/{staffId}_{yyyy-MM-dd}`)
     // -------------------------------------------------------------------
     match /attendance/{attendanceId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow write: if isKitchenStaff();
     }
 
     // -------------------------------------------------------------------
-    // Dishes (Master Menu Catalog)
+    // Master Menu Catalog (`dishes/{dishId}`) — Read-only for Voters
     // -------------------------------------------------------------------
     match /dishes/{dishId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create, update: if isKitchenStaff()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0;
+      allow delete: if isKitchenStaff();
     }
 
     // -------------------------------------------------------------------
-    // Public Poll Voting Sessions, Dish Request Options & Per-User Votes
+    // Public Poll Voting Sessions, Dish Options & Per-User Votes
     // -------------------------------------------------------------------
     match /voting_sessions/{sessionId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow delete: if isKitchenStaff();
 
       match /options/{optionId} {
         allow read: if isSignedIn();
@@ -59,11 +96,16 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------
-    // Winning / Locked-in Meals & Kitchen Status
+    // Winning / Locked-in Meals & Kitchen Status (`winning_meals/{docId}`)
     // -------------------------------------------------------------------
     match /winning_meals/{docId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      // Voters may create a winning_meals doc during majority/cutoff auto-lock,
+      // but only Kitchen Staff may update kitchenStatus or unlock/delete plans.
+      allow create: if isSignedIn()
+        && request.resource.data.mainDish is string
+        && request.resource.data.mainDish.size() > 0;
+      allow update, delete: if isKitchenStaff();
     }
 
     // -------------------------------------------------------------------
@@ -71,31 +113,32 @@ service cloud.firestore {
     // -------------------------------------------------------------------
     match /meal_plans/{planId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow write: if isKitchenStaff();
     }
 
     // -------------------------------------------------------------------
-    // Pantry Inventory & Stocks (Vegetables, Fruits, Meat, Dairy, etc.)
+    // Pantry Inventory & Stocks (`pantry_items/{itemId}`) — Read-only for Voters
     // -------------------------------------------------------------------
     match /pantry_items/{itemId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow write: if isKitchenStaff();
     }
 
     // -------------------------------------------------------------------
-    // Auto Market / Restock Shopping List
+    // Auto Market / Restock List (`shopping_list/{itemId}`) — Staff only
     // -------------------------------------------------------------------
     match /shopping_list/{itemId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow write: if isKitchenStaff();
     }
 
     // -------------------------------------------------------------------
-    // 24-Hour Notifications Feed
+    // 24-Hour Notifications Feed (`notifications/{notificationId}`)
     // -------------------------------------------------------------------
     match /notifications/{notificationId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow delete: if isKitchenStaff();
     }
   }
 }
