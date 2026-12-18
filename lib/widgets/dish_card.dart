@@ -203,17 +203,17 @@ class DishCardState extends State<DishCard> with SingleTickerProviderStateMixin 
                 child: IgnorePointer(child: _fade(Alignment.bottomCenter)),
               ),
 
-              // Left Payline Notch
+              // Left Payline Marker
               Positioned(
                 left: 0,
-                top: (widget.height / 2) - 16,
+                top: (widget.height / 2) - 12,
                 child: _notch(left: true),
               ),
 
-              // Right Payline Notch
+              // Right Payline Marker
               Positioned(
                 right: 0,
-                top: (widget.height / 2) - 16,
+                top: (widget.height / 2) - 12,
                 child: _notch(left: false),
               ),
 
@@ -253,20 +253,14 @@ class DishCardState extends State<DishCard> with SingleTickerProviderStateMixin 
   Widget _notch({required bool left}) {
     final color = widget.isLocked ? AppColors.success : const Color(0xFF7C8BFF);
     return Container(
-      width: 18,
-      height: 32,
+      width: 5,
+      height: 24,
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.horizontal(
-          left: left ? Radius.zero : const Radius.circular(8),
-          right: left ? const Radius.circular(8) : Radius.zero,
+          left: left ? Radius.zero : const Radius.circular(6),
+          right: left ? const Radius.circular(6) : Radius.zero,
         ),
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        left ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
-        color: Colors.white,
-        size: 16,
       ),
     );
   }
