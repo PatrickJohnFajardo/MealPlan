@@ -81,12 +81,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                 chefName: chefName,
                 existingPlan: snapshot.data,
               );
-              return _buildPlannerContent(
-                activeTier,
-                activeSlot,
-                chefName,
-                eligible,
-              );
+              return _buildPlannerContent(activeTier, chefName, eligible);
             },
           ),
         ),
@@ -168,7 +163,6 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
 
   Widget _buildPlannerContent(
     PlanTier tier,
-    MealSlot mealSlot,
     String chefName,
     List<Dish> eligible,
   ) {
@@ -208,6 +202,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     String chefName, {
     MascotState mascotState = MascotState.idle,
   }) {
+    final mealSlot = ref.watch(selectedMealSlotProvider);
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
       child: Container(
