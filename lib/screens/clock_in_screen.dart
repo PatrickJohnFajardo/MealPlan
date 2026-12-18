@@ -73,10 +73,15 @@ class _ClockInScreenState extends ConsumerState<ClockInScreen>
     currentMap[todayKey] = shift;
     ref.read(calendarShiftsProvider.notifier).state = currentMap;
 
-    // Submit Time In to Google Sheets webhook if configured
+    // Submit Time In to Google Sheets webhook if configured & notify Chomp User
     String? feedbackMessage;
     bool feedbackSuccess = true;
     if (chef != null) {
+      await ref.read(firestoreServiceProvider).addKitchenUpdate(
+            title: 'Chef Clocked In',
+            body: '${chef.name} clocked in for a $label shift.',
+            type: 'chef_clock_in',
+          );
       final result = await TimeInService.submitTimeIn(
         chefId: chef.id,
         chefName: chef.name,

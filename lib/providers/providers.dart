@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/chef_account.dart';
 import '../models/dish.dart';
+import '../models/household_member.dart';
 import '../models/meal_plan.dart';
 import '../models/plan_tier.dart';
 import '../models/user_vote.dart';
@@ -731,4 +732,10 @@ final votingProvider =
 final todayVotesProvider = StreamProvider<List<UserVote>>((ref) {
   final firestore = ref.watch(firestoreServiceProvider);
   return firestore.streamVotesForSession(firestore.todayString);
+});
+
+/// Live stream of household members (allergens & Lunch/Dinner headcount).
+final householdMembersProvider = StreamProvider<List<HouseholdMember>>((ref) {
+  final firestore = ref.watch(firestoreServiceProvider);
+  return firestore.streamHouseholdMembers();
 });

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../models/household_member.dart';
 import '../models/meal_plan.dart';
 import '../models/plan_tier.dart';
 import '../models/user_vote.dart';
@@ -17,6 +18,9 @@ import 'voting_screen.dart';
 /// Currently selected meal slot on the Home screen ('Lunch' or 'Dinner').
 final selectedMealSlotProvider = StateProvider<String>((ref) => 'Lunch');
 
+/// Tracks the Chef's local cooking status ('requested' | 'cooking' | 'ready').
+final activeCookingStatusProvider = StateProvider<String>((ref) => 'requested');
+
 class TierSelectionScreen extends ConsumerWidget {
   const TierSelectionScreen({super.key});
 
@@ -30,8 +34,11 @@ class TierSelectionScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final plansAsync = ref.watch(todayAllMealPlansProvider);
     final votesAsync = ref.watch(todayVotesProvider);
+    final membersAsync = ref.watch(householdMembersProvider);
     final todayVotes = votesAsync.valueOrNull ?? const <UserVote>[];
+    final members = membersAsync.valueOrNull ?? const <HouseholdMember>[];
     final mealSlot = ref.watch(selectedMealSlotProvider);
+    final cookingStatus = ref.watch(activeCookingStatusProvider);
     final todayFormatted = DateFormat('EEEE, MMM d, y').format(DateTime.now());
 
     return Scaffold(
@@ -68,9 +75,12 @@ class TierSelectionScreen extends ConsumerWidget {
                         const SizedBox(height: 8),
                         _buildStatusCard(
                           context: context,
+                          ref: ref,
                           mealSlot: mealSlot,
                           hasAnyLocked: hasAnyLocked,
+                          cookingStatus: cookingStatus,
                           todayVotes: todayVotes,
+                          members: members,
                         ),
                         const SizedBox(height: 18),
                         const Text(
@@ -540,21 +550,30 @@ class TierSelectionScreen extends ConsumerWidget {
 
   Widget _buildStatusCard({
     required BuildContext context,
+    required WidgetRef ref,
     required String mealSlot,
     required bool hasAnyLocked,
+    required String cookingStatus,
     required List<UserVote> todayVotes,
+    required List<HouseholdMember> members,
   }) {
+    final chef = ref.watch(activeChefProvider);
+    final chefName = chef == null ? 'Chef' : _titleCase(chef.name);
+    final headcount = members.where((m) {
+      return mealSlot == 'Lunch' ? m.eatingLunch : m.eatingDinner;
+    }).length;
+    final headcountText = members.isNotEmpty
+        ? ' · $headcount eating $mealSlot'
+        : '';
+
     String badgeLabel;
     String title;
     String subtitle;
     Color badgeColor = _navy;
     final canOpenVotes = todayVotes.isNotEmpty;
 
-    if (hasAnyLocked) {
-      badgeLabel = 'In Progress';
-      title = 'Your request is Cooking';
-      subtitle = '$mealSlot preparation is underway.';
-    } else if (todayVotes.isNotEmpty) {
+    String leadingDish = 'Nominated Dish';
+    if (todayVotes.isNotEmpty) {
       final counts = <String, int>{};
       for (final v in todayVotes) {
         if (v.selectedDishName.trim().isNotEmpty) {
@@ -564,19 +583,37 @@ class TierSelectionScreen extends ConsumerWidget {
       }
       final sorted = counts.entries.toList()
         ..sort((a, b) => b.value.compareTo(a.value));
-      final leadingDish =
-          sorted.isNotEmpty ? sorted.first.key : 'Nominated Dish';
+      if (sorted.isNotEmpty) leadingDish = sorted.first.key;
+    }
+
+    if (hasAnyLocked) {
+      if (cookingStatus == 'ready') {
+        badgeLabel = 'Ready to Serve';
+        badgeColor = const Color(0xFF10B981);
+        title = '$mealSlot is Ready!';
+        subtitle = 'Household has been notified$headcountText.';
+      } else if (cookingStatus == 'cooking') {
+        badgeLabel = 'In Progress';
+        badgeColor = const Color(0xFF463FD6);
+        title = 'Your request is Cooking';
+        subtitle = '$mealSlot preparation is underway$headcountText.';
+      } else {
+        badgeLabel = 'Requested';
+        badgeColor = _navy;
+        title = 'Meal locked & ready to cook';
+        subtitle = 'Tap Start Cooking when you begin$headcountText.';
+      }
+    } else if (todayVotes.isNotEmpty) {
       final total = todayVotes.length;
       final voteWord = total == 1 ? 'vote' : 'votes';
-
       badgeLabel = 'Live Voting · $total $voteWord';
       badgeColor = const Color(0xFF463FD6);
       title = 'Leading: $leadingDish';
-      subtitle = 'Tap to see voters, allergens & chef notes';
+      subtitle = 'Tap to see voters, allergens & lock winner$headcountText';
     } else {
       badgeLabel = 'Pending';
       title = 'No active kitchen request';
-      subtitle = 'Lock in a $mealSlot meal tier above to start cooking.';
+      subtitle = 'Lock in a $mealSlot meal tier above to start cooking$headcountText.';
     }
 
     return SmoothTapScale(
@@ -587,7 +624,14 @@ class TierSelectionScreen extends ConsumerWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: canOpenVotes
-              ? () => _showVotesAndAllergensSheet(context, todayVotes)
+              ? () => _showVotesAndAllergensSheet(
+                    context,
+                    ref,
+                    todayVotes,
+                    leadingDish: leadingDish,
+                    mealSlot: mealSlot,
+                    chefName: chefName,
+                  )
               : null,
           child: Container(
             padding: const EdgeInsets.all(18),
@@ -613,7 +657,9 @@ class TierSelectionScreen extends ConsumerWidget {
                           Icon(
                             todayVotes.isNotEmpty && !hasAnyLocked
                                 ? Icons.how_to_vote_rounded
-                                : Icons.soup_kitchen_outlined,
+                                : cookingStatus == 'ready' && hasAnyLocked
+                                    ? Icons.check_circle_outline_rounded
+                                    : Icons.soup_kitchen_outlined,
                             color: Colors.white,
                             size: 14,
                           ),
@@ -669,6 +715,52 @@ class TierSelectionScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+                if (hasAnyLocked && cookingStatus != 'ready') ...[
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: cookingStatus == 'cooking'
+                            ? const Color(0xFF10B981)
+                            : _navy,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      onPressed: () async {
+                        final nextStatus =
+                            cookingStatus == 'cooking' ? 'ready' : 'cooking';
+                        ref.read(activeCookingStatusProvider.notifier).state =
+                            nextStatus;
+                        await ref
+                            .read(firestoreServiceProvider)
+                            .updateTodayCookingStatus(
+                              cookingStatus: nextStatus,
+                              mealSlot: mealSlot,
+                              chefName: chefName,
+                            );
+                      },
+                      icon: Icon(
+                        cookingStatus == 'cooking'
+                            ? Icons.check_rounded
+                            : Icons.local_fire_department_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        cookingStatus == 'cooking'
+                            ? 'Mark $mealSlot Ready'
+                            : 'Start Cooking $mealSlot',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -679,8 +771,12 @@ class TierSelectionScreen extends ConsumerWidget {
 
   void _showVotesAndAllergensSheet(
     BuildContext context,
-    List<UserVote> votes,
-  ) {
+    WidgetRef ref,
+    List<UserVote> votes, {
+    required String leadingDish,
+    required String mealSlot,
+    required String chefName,
+  }) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -886,6 +982,37 @@ class TierSelectionScreen extends ConsumerWidget {
                             ),
                           );
                         },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _navy,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      onPressed: () async {
+                        await ref
+                            .read(firestoreServiceProvider)
+                            .closeTodayVotingAndLockWinner(
+                              winningDishName: leadingDish,
+                              chefName: chefName,
+                              mealSlot: mealSlot,
+                            );
+                        ref.invalidate(todayAllMealPlansProvider);
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      },
+                      icon: const Icon(Icons.lock_rounded, size: 18),
+                      label: Text(
+                        'Close Voting & Lock "$leadingDish"',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
