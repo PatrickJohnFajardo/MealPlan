@@ -13,7 +13,6 @@ class NotificationScreen extends ConsumerWidget {
   static const _cardNavy = Color(0xFF212445);
   static const _cardUnread = Color(0xFF272B52);
   static const _navyBorder = Color(0xFF4A5399);
-  static const _indigoCircle = Color(0xFF463FD6);
   static const _periwinkle = Color(0xFF7C8BFF);
   static const _periwinkleMuted = Color(0xFF8E95B8);
 

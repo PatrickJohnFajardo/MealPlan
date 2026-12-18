@@ -393,7 +393,6 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     required bool selected,
     required VoidCallback onSelected,
     IconData? icon,
-    Color? color,
   }) {
     return SmoothTapScale(
       child: InkWell(
