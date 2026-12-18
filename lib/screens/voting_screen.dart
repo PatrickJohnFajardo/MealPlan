@@ -628,138 +628,335 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     String chefName,
     VotingState votingState,
   ) {
+    final lockedBy = _titleCase(
+      votingState.savedPlan?.chefName.isNotEmpty == true
+          ? votingState.savedPlan!.chefName
+          : chefName,
+    );
+    final mainName = _titleCase(votingState.currentMain?.name ?? '-');
+    final sideName = _titleCase(
+      votingState.savedPlan?.sideDishDisplay ?? votingState.sideDisplayName,
+    );
+
     return Column(
       children: [
-        _buildTopBar(tier, chefName, mascotState: MascotState.locked),
-        Expanded(
-          child: SafeArea(
-            top: false,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Column(
-                    children: [
-                      const Spacer(flex: 2),
-
-          Container(
-            padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(AppRadius.xl),
-              border: Border.all(color: AppColors.border),
-              boxShadow: AppShadows.card,
-            ),
-            child: Column(
-              children: [
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.4, end: 1),
-                  duration: const Duration(milliseconds: 600),
-                  curve: Curves.elasticOut,
-                  builder: (context, s, child) =>
-                      Transform.scale(scale: s, child: child),
-                  child: Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      gradient: AppGradients.success,
-                      shape: BoxShape.circle,
-                      boxShadow: AppShadows.glow(AppColors.success),
-                    ),
-                    child: const Icon(
-                      Icons.check_rounded,
-                      color: Colors.white,
-                      size: 38,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 22),
-
-                const Text(
-                  'Meal plan locked in',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
-                  ),
-                ),
-
-                const SizedBox(height: 6),
-
-                Text(
-                  '${tier.prettyName} tier · by ${_titleCase(votingState.savedPlan?.chefName.isNotEmpty == true ? votingState.savedPlan!.chefName : chefName)}',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 13.5,
-                  ),
-                ),
-
-                if (votingState.lockedByOther) ...[
-                  const SizedBox(height: 12),
-                  const AppBadge(
-                    label: 'Locked in from another device',
-                    color: AppColors.warning,
-                    icon: Icons.devices_rounded,
-                  ),
-                ],
-
-                const SizedBox(height: 24),
-
-                // Summary
-                _summaryRow('Main', votingState.currentMain?.name ?? '-',
-                    Icons.dinner_dining_rounded),
-                const SizedBox(height: 10),
-                _summaryRow(
-                    'Side',
-                    votingState.savedPlan?.sideDishDisplay ??
-                        votingState.sideDisplayName,
-                    Icons.rice_bowl_rounded),
-              ],
-            ),
-          ),
-
-          const Spacer(flex: 2),
-
-          SizedBox(
+        // Top curved deep-navy celebration hero
+        ClipRRect(
+          borderRadius:
+              const BorderRadius.vertical(bottom: Radius.circular(36)),
+          child: Container(
             width: double.infinity,
-            child: VoteButton(
-              label: 'Home',
-              icon: Icons.home_rounded,
-              isFilled: true,
-              onPressed: () {
-                ref.invalidate(todayAllMealPlansProvider);
-                Navigator.of(context).maybePop();
-              },
-              height: 52,
-            ),
-          ),
-          const SizedBox(height: 12),
+            color: _navy,
+            child: SafeArea(
+              bottom: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 26),
+                    child: Column(
+                      children: [
+                        // Centered celebrating mascot with 4 diamond stars & green check badge
+                        SizedBox(
+                          width: 224,
+                          height: 185,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              const Positioned(
+                                top: 28,
+                                left: 26,
+                                child: _DiamondStar(size: 16),
+                              ),
+                              const Positioned(
+                                top: 10,
+                                right: 34,
+                                child: _DiamondStar(size: 20),
+                              ),
+                              const Positioned(
+                                top: 52,
+                                right: 16,
+                                child: _DiamondStar(size: 10),
+                              ),
+                              const Positioned(
+                                bottom: 28,
+                                left: 22,
+                                child: _DiamondStar(size: 11),
+                              ),
+                              const FlameMascot(
+                                size: 170,
+                                showGlow: true,
+                                state: MascotState.locked,
+                              ),
+                              Positioned(
+                                right: 32,
+                                bottom: 26,
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween(begin: 0.4, end: 1.0),
+                                  duration: const Duration(milliseconds: 550),
+                                  curve: Curves.elasticOut,
+                                  builder: (context, s, child) =>
+                                      Transform.scale(scale: s, child: child),
+                                  child: Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF18C98F),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: _navy,
+                                        width: 2.5,
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.check_rounded,
+                                      color: Colors.white,
+                                      size: 22,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
 
-          SizedBox(
-            width: double.infinity,
-            child: VoteButton(
-              label: 'Unlock & re-plan',
-              icon: Icons.lock_open_rounded,
-              onPressed: () async {
-                await ref.read(votingProvider.notifier).unlockMealPlan();
-                ref.invalidate(todayAllMealPlansProvider);
-              },
-              height: 48,
-            ),
-          ),
+                        const SizedBox(height: 2),
 
-          const SizedBox(height: 28),
-                    ],
+                        const Text(
+                          'Meal plan locked in',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 27,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // Tier + Chef pill
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF262A4A),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                tier.icon,
+                                size: 15,
+                                color: _periwinkle,
+                              ),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Text(
+                                  '${tier.prettyName} tier · by $lockedBy',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Color(0xFFB8BFE0),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        if (votingState.lockedByOther) ...[
+                          const SizedBox(height: 10),
+                          const AppBadge(
+                            label: 'Locked in from another device',
+                            color: AppColors.warning,
+                            icon: Icons.devices_rounded,
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
+
+        // Bottom white section: Locked Dishes + Action buttons
+        Expanded(
+          child: SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight - 48,
+                        ),
+                        child: IntrinsicHeight(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'Locked Dishes',
+                                style: TextStyle(
+                                  color: _navy,
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+
+                              _buildLockedDishCard(
+                                label: 'Main',
+                                value: mainName,
+                                icon: Icons.dinner_dining_rounded,
+                              ),
+                              const SizedBox(height: 12),
+                              _buildLockedDishCard(
+                                label: 'Side',
+                                value: sideName,
+                                icon: Icons.rice_bowl_outlined,
+                              ),
+
+                              const Spacer(),
+                              const SizedBox(height: 24),
+
+                              // Home pill button
+                              SmoothTapScale(
+                                child: FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: _periwinkle,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 16),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                  onPressed: () {
+                                    ref.invalidate(todayAllMealPlansProvider);
+                                    Navigator.of(context).maybePop();
+                                  },
+                                  icon: const Icon(Icons.home_rounded, size: 20),
+                                  label: const Text(
+                                    'Home',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+
+                              // Unlock & re-plan outlined pill button
+                              SmoothTapScale(
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: _navy,
+                                    backgroundColor: Colors.white,
+                                    side: const BorderSide(
+                                      color: _navy,
+                                      width: 1.4,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 16),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                  onPressed: () async {
+                                    await ref
+                                        .read(votingProvider.notifier)
+                                        .unlockMealPlan();
+                                    ref.invalidate(todayAllMealPlansProvider);
+                                  },
+                                  icon: const Icon(Icons.lock_open_rounded,
+                                      size: 20),
+                                  label: const Text(
+                                    'Unlock & re-plan',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
+    );
+  }
+
+  Widget _buildLockedDishCard({
+    required String label,
+    required String value,
+    required IconData icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      decoration: BoxDecoration(
+        color: _navy,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: _navy, size: 24),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: _periwinkleMuted,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -916,4 +1113,40 @@ class _CircleIconButton extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DiamondStar extends StatelessWidget {
+  final double size;
+  const _DiamondStar({required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _DiamondStarPainter(),
+    );
+  }
+}
+
+class _DiamondStarPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final r = size.width / 2;
+    final star = Path()
+      ..moveTo(cx, cy - r)
+      ..quadraticBezierTo(cx, cy, cx + r, cy)
+      ..quadraticBezierTo(cx, cy, cx, cy + r)
+      ..quadraticBezierTo(cx, cy, cx - r, cy)
+      ..quadraticBezierTo(cx, cy, cx, cy - r)
+      ..close();
+    canvas.drawPath(
+      star,
+      Paint()..color = const Color(0xFF7C8BFF).withValues(alpha: 0.9),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
