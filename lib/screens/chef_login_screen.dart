@@ -36,8 +36,18 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
     });
   }
 
-  /// If a non-anonymous Google user is already signed in, restore their session.
+  /// If a non-anonymous Google user is already signed in (or just returned
+  /// from a mobile web redirect), restore their session.
   Future<void> _checkExistingGoogleUser() async {
+    if (kIsWeb) {
+      try {
+        final redirectResult = await FirebaseAuth.instance.getRedirectResult();
+        if (redirectResult.user != null && mounted) {
+          await _completeSignIn(redirectResult.user!);
+          return;
+        }
+      } catch (_) {}
+    }
     final user = FirebaseAuth.instance.currentUser;
     if (user != null && !user.isAnonymous && mounted) {
       await _completeSignIn(user);
@@ -57,7 +67,19 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
 
       final UserCredential credential;
       if (kIsWeb) {
-        credential = await FirebaseAuth.instance.signInWithPopup(googleProvider);
+        try {
+          credential =
+              await FirebaseAuth.instance.signInWithPopup(googleProvider);
+        } on FirebaseAuthException catch (e) {
+          // If the browser blocks popups (common on mobile Safari/Chrome),
+          // seamlessly fall back to full-page redirect sign-in.
+          if (e.code == 'popup-blocked' ||
+              e.code == 'operation-not-supported-in-this-environment') {
+            await FirebaseAuth.instance.signInWithRedirect(googleProvider);
+            return;
+          }
+          rethrow;
+        }
       } else {
         credential =
             await FirebaseAuth.instance.signInWithProvider(googleProvider);
