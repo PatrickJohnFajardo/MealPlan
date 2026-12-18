@@ -472,41 +472,41 @@ class FirestoreService {
     });
   }
 
-  /// Computes how many household members are eligible to vote for [date] and
-  /// [mealSlot], accounting for Full Day / Half Day shifts:
-  /// - Clocked-in `full_day` members are eligible for both Lunch and Dinner.
-  /// - Clocked-in `half_day` members are eligible only for their assigned slot.
-  /// - Active members who haven't clocked in yet remain eligible so later-shift
-  ///   voters are not excluded before clocking in.
+  /// Computes how many active household **voters** (`role == 'voter'`) are
+  /// eligible to vote for [date] and [mealSlot], excluding kitchen staff
+  /// (`admin`, `chef`, `helper`) so the majority threshold reflects real voters.
+  ///
+  /// If a voter has a shift attendance record for [date], respects Full Day /
+  /// Half Day slot eligibility; otherwise treats active voters as eligible.
   Future<int> computeEligibleVoterCount({
     required String date,
     required MealSlot mealSlot,
     String householdId = 'dish_family',
   }) async {
     try {
-      final allChefs = await getAllChefs();
-      final activeHouseholdChefs = allChefs
-          .where((c) => c.isActive && c.householdId == householdId)
+      final allAccounts = await getAllChefs();
+      final activeVoters = allAccounts
+          .where((c) => c.isActive && c.isVoter && c.householdId == householdId)
           .toList();
 
-      if (activeHouseholdChefs.isEmpty) return 1;
+      if (activeVoters.isEmpty) return 1;
 
       final attSnap = await _db
           .collection('attendance')
           .where('date', isEqualTo: date)
           .get();
 
-      final attendanceByChef = <String, AttendanceRecord>{};
+      final attendanceByUser = <String, AttendanceRecord>{};
       for (final doc in attSnap.docs) {
         final record = AttendanceRecord.fromFirestore(doc.data(), id: doc.id);
         if (record.householdId == householdId) {
-          attendanceByChef[record.chefId] = record;
+          attendanceByUser[record.chefId] = record;
         }
       }
 
       int eligible = 0;
-      for (final chef in activeHouseholdChefs) {
-        final record = attendanceByChef[chef.id];
+      for (final voter in activeVoters) {
+        final record = attendanceByUser[voter.id];
         if (record == null || record.isEligibleForSlot(mealSlot)) {
           eligible++;
         }
@@ -1918,7 +1918,8 @@ class FirestoreService {
   // Lockout / History Tracking
   // ---------------------------------------------------------------------------
 
-  /// Fetches the dish and family names that won in the last 8 calendar days.
+  /// Fetches the dish and family names that won in the last 8 calendar days
+  /// (strictly greater than `today - 8 days`, so dishes unlock on day 9).
   Future<List<String>> getRecentWinningDishNames({PlanTier? tier}) async {
     try {
       final cutoff = DateTime.now().subtract(const Duration(days: 8));
@@ -1926,7 +1927,7 @@ class FirestoreService {
 
       Query<Map<String, dynamic>> query = _db
           .collection('winning_meals')
-          .where('date', isGreaterThanOrEqualTo: cutoffStr);
+          .where('date', isGreaterThan: cutoffStr);
 
       if (tier != null) {
         query = query.where('tier', isEqualTo: tier.name);

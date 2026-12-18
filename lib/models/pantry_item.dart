@@ -156,6 +156,27 @@ class PantryItem {
     return raw.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
   }
 
+  /// Canonical singular/plural-tolerant key used by [SmartDishMatch] so
+  /// e.g. `"Eggs"` matches `"Egg"`, `"Tomatoes"` matches `"Tomato"`, and
+  /// `"Berries"` matches `"Berry"` without breaking words like `"lemongrass"`.
+  static String canonicalIngredientKey(String raw) {
+    final norm = normalizeName(raw);
+    if (norm.length <= 3) return norm;
+    if (norm.endsWith('ies') && norm.length > 4) {
+      return '${norm.substring(0, norm.length - 3)}y';
+    }
+    if (norm.endsWith('oes') && norm.length > 4) {
+      return norm.substring(0, norm.length - 2);
+    }
+    if (norm.endsWith('s') &&
+        !norm.endsWith('ss') &&
+        !norm.endsWith('us') &&
+        !norm.endsWith('is')) {
+      return norm.substring(0, norm.length - 1);
+    }
+    return norm;
+  }
+
   bool isExpiredAt(DateTime now) =>
       expiresAt != null && expiresAt!.isBefore(DateTime(now.year, now.month, now.day));
 
@@ -346,9 +367,9 @@ class SmartDishMatch {
     DateTime? now,
   }) {
     final clock = now ?? DateTime.now();
-    final byNorm = <String, PantryItem>{};
+    final byCanonical = <String, PantryItem>{};
     for (final item in pantryItems) {
-      byNorm[item.normalizedName] = item;
+      byCanonical[PantryItem.canonicalIngredientKey(item.name)] = item;
     }
 
     final available = <String>[];
@@ -356,9 +377,9 @@ class SmartDishMatch {
     final expiring = <String>[];
 
     for (final rawReq in dish.requiredIngredients) {
-      final norm = PantryItem.normalizeName(rawReq);
-      if (norm.isEmpty) continue;
-      final item = byNorm[norm];
+      final key = PantryItem.canonicalIngredientKey(rawReq);
+      if (key.isEmpty) continue;
+      final item = byCanonical[key];
       if (item != null && item.status.isAvailable && !item.isExpiredAt(clock)) {
         available.add(item.name);
         if (item.isExpiringSoonAt(clock)) {

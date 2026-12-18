@@ -138,8 +138,27 @@ final eligibleDishesForTierProvider =
     FutureProvider.family<List<Dish>, PlanTier>((ref, tier) async {
   final allDishes = await ref.watch(tierMenuProvider(tier).future);
   final recentWinners = await ref.watch(recentWinnersProvider.future);
+  final pantry =
+      ref.watch(pantryItemsStreamProvider).valueOrNull ?? const <PantryItem>[];
   final filterService = ref.read(filterServiceProvider);
-  return filterService.filterEligible(allDishes, recentWinners);
+  final afterLockout = filterService.filterEligible(allDishes, recentWinners);
+  if (pantry.isEmpty) return afterLockout;
+
+  final cookable = afterLockout
+      .where((d) => SmartDishMatch.evaluate(d, pantry).isCookableNow)
+      .toList();
+  return cookable.isNotEmpty ? cookable : afterLockout;
+});
+
+/// Normalized dish names and families currently in the 8-day family lockout window.
+final lockedOutDishKeysProvider = Provider<Set<String>>((ref) {
+  final allDishes = ref.watch(allDishesStreamProvider).valueOrNull ?? const [];
+  final recentWinners =
+      ref.watch(recentWinnersProvider).valueOrNull ?? const <String>[];
+  if (recentWinners.isEmpty) return const {};
+  return ref
+      .read(filterServiceProvider)
+      .getLockedOutKeys(allDishes, recentWinners);
 });
 
 // -----------------------------------------------------------------------------

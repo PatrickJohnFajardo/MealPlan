@@ -183,6 +183,8 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
     final allDishesAsync = ref.watch(allDishesStreamProvider);
     final pantryItems =
         ref.watch(pantryItemsStreamProvider).valueOrNull ?? const <PantryItem>[];
+    final lockedOutKeys = ref.watch(lockedOutDishKeysProvider);
+    final filterService = ref.read(filterServiceProvider);
     final query = _dishController.text.trim().toLowerCase();
 
     return Container(
@@ -405,14 +407,37 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                             );
                           }
 
+                          final isRecent = filterService.isDishLockedOut(
+                            dish,
+                            lockedOutKeys,
+                          );
+
                           return ActionChip(
-                            label: Text(
-                              dish.name,
-                              style: TextStyle(
-                                color: isSelected ? Colors.white : _navy,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  dish.name,
+                                  style: TextStyle(
+                                    color: isSelected ? Colors.white : _navy,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (isRecent) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Recent',
+                                    style: TextStyle(
+                                      color: isSelected
+                                          ? _periwinkle
+                                          : _mutedText,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                             backgroundColor: isSelected ? _navy : _subtleBg,
                             side: BorderSide(
@@ -423,7 +448,9 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
                                 _selectedCatalogDish = dish;
                                 _dishController.text = dish.name;
                                 _error = null;
-                                _outOfStockHint = null;
+                                _outOfStockHint = isRecent
+                                    ? 'Note: ${dish.name} (or its family) was served within the last 8 days.'
+                                    : null;
                               });
                             },
                           );

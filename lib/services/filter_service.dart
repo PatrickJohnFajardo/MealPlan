@@ -48,6 +48,42 @@ class FilterService {
     }).toList();
   }
 
+  /// Returns the normalized (lowercase) dish names and dish families that are
+  /// currently locked out under the 8-day family lockout rule.
+  ///
+  /// Shared between the Chef Spinner and the Public Poll / Request Food UI.
+  Set<String> getLockedOutKeys(
+    List<Dish> allDishes,
+    List<String> recentWinnerNames,
+  ) {
+    final excluded = recentWinnerNames
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+
+    for (final dish in allDishes) {
+      final nameLower = dish.name.trim().toLowerCase();
+      final familyLower = dish.family.trim().toLowerCase();
+      if (excluded.contains(nameLower) ||
+          (familyLower.isNotEmpty && excluded.contains(familyLower))) {
+        excluded.add(nameLower);
+        if (familyLower.isNotEmpty) {
+          excluded.add(familyLower);
+        }
+      }
+    }
+    return excluded;
+  }
+
+  /// True if [dish] (or its family) is currently in the 8-day lockout window.
+  bool isDishLockedOut(Dish dish, Set<String> lockedOutKeys) {
+    if (lockedOutKeys.isEmpty) return false;
+    final nameLower = dish.name.trim().toLowerCase();
+    final familyLower = dish.family.trim().toLowerCase();
+    return lockedOutKeys.contains(nameLower) ||
+        (familyLower.isNotEmpty && lockedOutKeys.contains(familyLower));
+  }
+
   /// Returns a random dish from the [eligible] list for the given [category].
   ///
   /// [category] should be "Main" or "Side" (case-insensitive).

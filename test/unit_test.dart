@@ -641,6 +641,40 @@ void main() {
       expect(sinigangMatch.missingIngredients, ['Pork Belly']);
       expect(adoboMatch.isCookableNow, isTrue);
     });
+
+    test('SmartDishMatch matches singular and plural ingredient names accurately', () {
+      const omelette = Dish(
+        id: 'd3',
+        name: 'Tomato Omelette',
+        family: 'Egg',
+        category: 'Main',
+        requiredIngredients: ['Eggs', 'Tomatoes', 'Berries'],
+      );
+      final pantry = [
+        PantryItem(id: 'p1', name: 'Egg', status: StockStatus.inStock),
+        PantryItem(id: 'p2', name: 'Tomato', status: StockStatus.inStock),
+        PantryItem(id: 'p3', name: 'Berry', status: StockStatus.inStock),
+      ];
+
+      expect(PantryItem.canonicalIngredientKey('Lemongrass'), 'lemongrass');
+      final match = SmartDishMatch.evaluate(omelette, pantry);
+      expect(match.isCookableNow, isTrue);
+      expect(match.missingIngredients, isEmpty);
+    });
+
+    test('FilterService.getLockedOutKeys flags entire dish family for poll warnings', () {
+      final filter = FilterService();
+      const dishes = [
+        Dish(id: '1', name: 'Adobo Manok', family: 'Adobo', category: 'Main'),
+        Dish(id: '2', name: 'Adobo Baboy', family: 'Adobo', category: 'Main'),
+        Dish(id: '3', name: 'Pork Sinigang', family: 'Sinigang', category: 'Main'),
+      ];
+
+      final locked = filter.getLockedOutKeys(dishes, ['Adobo Manok']);
+      expect(filter.isDishLockedOut(dishes[0], locked), isTrue);
+      expect(filter.isDishLockedOut(dishes[1], locked), isTrue);
+      expect(filter.isDishLockedOut(dishes[2], locked), isFalse);
+    });
   });
 
   group('CHOMP Phase 3: Public Poll Option & Cutoff Resolution Tests', () {
