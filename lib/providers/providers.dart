@@ -4,6 +4,7 @@ import '../models/chef_account.dart';
 import '../models/dish.dart';
 import '../models/meal_plan.dart';
 import '../models/plan_tier.dart';
+import '../models/user_vote.dart';
 import '../services/auth_service.dart';
 import '../services/filter_service.dart';
 import '../services/firestore_service.dart';
@@ -724,4 +725,10 @@ final votingProvider =
     filterService: filterService,
     firestoreService: firestoreService,
   );
+});
+
+/// Live stream of today's household votes from `voting_sessions/{today}/votes`.
+final todayVotesProvider = StreamProvider<List<UserVote>>((ref) {
+  final firestore = ref.watch(firestoreServiceProvider);
+  return firestore.streamVotesForSession(firestore.todayString);
 });

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../models/meal_plan.dart';
 import '../models/plan_tier.dart';
+import '../models/user_vote.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
@@ -28,6 +29,8 @@ class TierSelectionScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plansAsync = ref.watch(todayAllMealPlansProvider);
+    final votesAsync = ref.watch(todayVotesProvider);
+    final todayVotes = votesAsync.valueOrNull ?? const <UserVote>[];
     final mealSlot = ref.watch(selectedMealSlotProvider);
     final todayFormatted = DateFormat('EEEE, MMM d, y').format(DateTime.now());
 
@@ -64,8 +67,10 @@ class TierSelectionScreen extends ConsumerWidget {
                         ],
                         const SizedBox(height: 8),
                         _buildStatusCard(
+                          context: context,
                           mealSlot: mealSlot,
                           hasAnyLocked: hasAnyLocked,
+                          todayVotes: todayVotes,
                         ),
                         const SizedBox(height: 18),
                         const Text(
@@ -534,84 +539,361 @@ class TierSelectionScreen extends ConsumerWidget {
   }
 
   Widget _buildStatusCard({
+    required BuildContext context,
     required String mealSlot,
     required bool hasAnyLocked,
+    required List<UserVote> todayVotes,
   }) {
-    final badgeLabel = hasAnyLocked ? 'In Progress' : 'Pending';
-    final title =
-        hasAnyLocked ? 'Your request is Cooking' : 'No active kitchen request';
-    final subtitle = hasAnyLocked
-        ? '$mealSlot preparation is underway.'
-        : 'Lock in a $mealSlot meal tier above to start cooking.';
+    String badgeLabel;
+    String title;
+    String subtitle;
+    Color badgeColor = _navy;
+    final canOpenVotes = todayVotes.isNotEmpty;
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
+    if (hasAnyLocked) {
+      badgeLabel = 'In Progress';
+      title = 'Your request is Cooking';
+      subtitle = '$mealSlot preparation is underway.';
+    } else if (todayVotes.isNotEmpty) {
+      final counts = <String, int>{};
+      for (final v in todayVotes) {
+        if (v.selectedDishName.trim().isNotEmpty) {
+          counts[v.selectedDishName.trim()] =
+              (counts[v.selectedDishName.trim()] ?? 0) + 1;
+        }
+      }
+      final sorted = counts.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      final leadingDish =
+          sorted.isNotEmpty ? sorted.first.key : 'Nominated Dish';
+      final total = todayVotes.length;
+      final voteWord = total == 1 ? 'vote' : 'votes';
+
+      badgeLabel = 'Live Voting · $total $voteWord';
+      badgeColor = const Color(0xFF463FD6);
+      title = 'Leading: $leadingDish';
+      subtitle = 'Tap to see voters, allergens & chef notes';
+    } else {
+      badgeLabel = 'Pending';
+      title = 'No active kitchen request';
+      subtitle = 'Lock in a $mealSlot meal tier above to start cooking.';
+    }
+
+    return SmoothTapScale(
+      enabled: canOpenVotes,
+      child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _navy, width: 1.2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: canOpenVotes
+              ? () => _showVotesAndAllergensSheet(context, todayVotes)
+              : null,
+          child: Container(
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: _navy,
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: _navy, width: 1.2),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
-                  Icons.soup_kitchen_outlined,
-                  color: Colors.white,
-                  size: 14,
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: badgeColor,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            todayVotes.isNotEmpty && !hasAnyLocked
+                                ? Icons.how_to_vote_rounded
+                                : Icons.soup_kitchen_outlined,
+                            color: Colors.white,
+                            size: 14,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            badgeLabel,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    if (canOpenVotes)
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: _navy,
+                        size: 20,
+                      ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  badgeLabel,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+                const SizedBox(height: 12),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeOutCubic,
+                  child: Align(
+                    key: ValueKey<String>('$badgeLabel|$mealSlot|$title'),
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            color: _navy,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitle,
+                          style: const TextStyle(
+                            color: _bodySubtext,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeOutCubic,
-            child: Align(
-              key: ValueKey<String>('$badgeLabel|$mealSlot|$title'),
-              alignment: Alignment.centerLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: _navy,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  void _showVotesAndAllergensSheet(
+    BuildContext context,
+    List<UserVote> votes,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Center(
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD1D5DB),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: _bodySubtext,
-                      fontSize: 12.5,
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Household Votes & Allergens',
+                                style: TextStyle(
+                                  color: _navy,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${votes.length} ${votes.length == 1 ? 'member' : 'members'} voted today',
+                                style: const TextStyle(
+                                  color: _bodySubtext,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Material(
+                          color: const Color(0xFFF4F5FA),
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => Navigator.of(ctx).pop(),
+                            child: const SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: Icon(
+                                Icons.close_rounded,
+                                color: _bodySubtext,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 18),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: votes.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (_, index) {
+                          final v = votes[index];
+                          final initial = v.userName.trim().isNotEmpty
+                              ? v.userName.trim()[0].toUpperCase()
+                              : '?';
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: _navy,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 38,
+                                      height: 38,
+                                      decoration: const BoxDecoration(
+                                        color: _periwinkle,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        initial,
+                                        style: const TextStyle(
+                                          color: _navy,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            v.userName,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Voted: ${v.selectedDishName}',
+                                            style: const TextStyle(
+                                              color: _periwinkleMuted,
+                                              fontSize: 12.5,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                if (v.allergens.isNotEmpty)
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final allergen in v.allergens)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF47252B),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: const Color(0xFFEF4444)
+                                                  .withValues(alpha: 0.6),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '⚠ $allergen',
+                                            style: const TextStyle(
+                                              color: Color(0xFFFCA5A5),
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  )
+                                else
+                                  const Text(
+                                    'No allergens reported',
+                                    style: TextStyle(
+                                      color: _periwinkleMuted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                if (v.chefNote.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.08),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      'Chef Note: ${v.chefNote}',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
