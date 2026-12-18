@@ -56,7 +56,7 @@ class AppBottomNav extends StatelessWidget {
                 ],
               ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: isUserMode
                     ? [
                         _navItem(
@@ -167,55 +167,40 @@ class AppBottomNav extends StatelessWidget {
       child: SmoothTapScale(
         pressedScale: 0.92,
         child: InkWell(
-          borderRadius: BorderRadius.circular(999),
+          customBorder: const CircleBorder(),
           onTap: () => onTap(index),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
+            duration: const Duration(milliseconds: 200),
             curve: Curves.easeOutCubic,
-            height: 44,
-            padding: EdgeInsets.symmetric(horizontal: selected ? 12 : 9),
+            width: 46,
+            height: 46,
             decoration: BoxDecoration(
               color: selected ? _periwinkle : Colors.transparent,
-              borderRadius: BorderRadius.circular(999),
+              shape: BoxShape.circle,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            alignment: Alignment.center,
+            child: Stack(
+              clipBehavior: Clip.none,
               children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Icon(
-                      selected ? activeIcon : icon,
-                      color: selected ? Colors.white : _iconInactive,
-                      size: 22,
-                    ),
-                    if (showDot && !selected)
-                      Positioned(
-                        right: -3,
-                        top: -3,
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: AppColors.success,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: _navy, width: 1.4),
-                          ),
-                        ),
-                      ),
-                  ],
+                Icon(
+                  selected ? activeIcon : icon,
+                  color: selected ? Colors.white : _iconInactive,
+                  size: 22,
                 ),
-                if (selected) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
+                if (showDot && !selected)
+                  Positioned(
+                    right: -3,
+                    top: -3,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: AppColors.success,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: _navy, width: 1.4),
+                      ),
                     ),
                   ),
-                ],
               ],
             ),
           ),
