@@ -1,9 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// Represents a single user's vote for a [VotingSession].
+/// Represents a single household member's vote inside a voting session.
 ///
-/// Stored at `voting_sessions/{date}/votes/{userId}` to enforce
-/// one vote per user per day.
+/// Stored in Firestore at `voting_sessions/{sessionId}/votes/{userId}`,
+/// guaranteeing 1 vote per user per session via the document ID.
 class UserVote {
   final String userId;
   final String userName;
@@ -12,6 +12,8 @@ class UserVote {
   final String selectedDishName;
   final String selectedDishType; // 'dry' | 'soup' | 'poll'
   final DateTime votedAt;
+  final List<String> allergens;
+  final String chefNote;
 
   const UserVote({
     required this.userId,
@@ -21,6 +23,8 @@ class UserVote {
     required this.selectedDishName,
     required this.selectedDishType,
     required this.votedAt,
+    this.allergens = const [],
+    this.chefNote = '',
   }) : optionId = optionId ?? selectedDishId;
 
   Map<String, dynamic> toFirestore() {
@@ -32,6 +36,8 @@ class UserVote {
       'selectedDishName': selectedDishName,
       'selectedDishType': selectedDishType,
       'votedAt': Timestamp.fromDate(votedAt),
+      if (allergens.isNotEmpty) 'allergens': allergens,
+      if (chefNote.isNotEmpty) 'chefNote': chefNote,
     };
   }
 
@@ -42,6 +48,14 @@ class UserVote {
       return DateTime.now();
     }
 
+    final rawAllergens = data['allergens'];
+    final allergens = rawAllergens is List
+        ? rawAllergens
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList()
+        : const <String>[];
+
     final dishId = (data['selectedDishId'] as String?) ?? '';
     return UserVote(
       userId: (data['userId'] as String?) ?? id ?? '',
@@ -51,6 +65,8 @@ class UserVote {
       selectedDishName: (data['selectedDishName'] as String?) ?? '',
       selectedDishType: (data['selectedDishType'] as String?) ?? 'dry',
       votedAt: parseDate(data['votedAt']),
+      allergens: allergens,
+      chefNote: ((data['chefNote'] ?? data['note']) as String?)?.trim() ?? '',
     );
   }
 }

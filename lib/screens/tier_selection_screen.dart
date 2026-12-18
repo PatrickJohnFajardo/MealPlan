@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../models/household_member.dart';
 import '../models/meal_plan.dart';
 import '../models/meal_slot.dart';
 import '../models/plan_tier.dart';
+import '../models/user_vote.dart';
 import '../models/voting_session.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart' as app_providers;
@@ -19,6 +21,9 @@ import 'public_poll_screen.dart';
 /// Currently selected meal slot on the Home screen ('Lunch' or 'Dinner').
 final selectedMealSlotProvider = StateProvider<String>((ref) => 'Lunch');
 
+/// Tracks the Chef's local cooking status ('requested' | 'cooking' | 'ready').
+final activeCookingStatusProvider = StateProvider<String>((ref) => 'requested');
+
 class TierSelectionScreen extends ConsumerWidget {
   const TierSelectionScreen({super.key});
 
@@ -31,9 +36,14 @@ class TierSelectionScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plansAsync = ref.watch(todayAllMealPlansProvider);
+    final votesAsync = ref.watch(todayVotesProvider);
+    final membersAsync = ref.watch(householdMembersProvider);
+    final todayVotes = votesAsync.valueOrNull ?? const <UserVote>[];
+    final members = membersAsync.valueOrNull ?? const <HouseholdMember>[];
     final mealSlot = ref.watch(selectedMealSlotProvider);
     final viewMode = ref.watch(effectiveViewModeProvider);
     final isUserMode = viewMode == AppViewMode.user;
+    final cookingStatus = ref.watch(activeCookingStatusProvider);
     final todayFormatted = DateFormat('EEE, MMM d, y').format(DateTime.now());
 
     return Scaffold(
@@ -50,11 +60,7 @@ class TierSelectionScreen extends ConsumerWidget {
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: plansAsync.when(
                   data: (planMap) {
-                    final lockedPlans =
-                        planMap.values.whereType<MealPlan>().toList()
-                          ..sort((a, b) => b.lockedAt.compareTo(a.lockedAt));
-                    final activeLockedPlan =
-                        lockedPlans.isNotEmpty ? lockedPlans.first : null;
+                    final hasAnyLocked = planMap.values.any((p) => p != null);
                     return RefreshIndicator(
                       color: _navy,
                       onRefresh: () async {
@@ -83,8 +89,10 @@ class TierSelectionScreen extends ConsumerWidget {
                             context: context,
                             ref: ref,
                             mealSlot: mealSlot,
-                            activePlan: activeLockedPlan,
-                            isUserMode: isUserMode,
+                            hasAnyLocked: hasAnyLocked,
+                            cookingStatus: cookingStatus,
+                            todayVotes: todayVotes,
+                            members: members,
                           ),
                           const SizedBox(height: 22),
                           const Text(
@@ -655,176 +663,475 @@ class TierSelectionScreen extends ConsumerWidget {
     required BuildContext context,
     required WidgetRef ref,
     required String mealSlot,
-    required MealPlan? activePlan,
-    required bool isUserMode,
+    required bool hasAnyLocked,
+    required String cookingStatus,
+    required List<UserVote> todayVotes,
+    required List<HouseholdMember> members,
   }) {
-    final status = activePlan?.kitchenStatus;
-    final KitchenStatus? nextStatus = switch (status) {
-      KitchenStatus.pending => KitchenStatus.cooking,
-      KitchenStatus.cooking => KitchenStatus.ready,
-      KitchenStatus.ready => KitchenStatus.served,
-      _ => null,
-    };
-    final String nextActionLabel = switch (status) {
-      KitchenStatus.pending => 'Start Cooking',
-      KitchenStatus.cooking => 'Mark Ready ✓',
-      KitchenStatus.ready => 'Mark Served ✓',
-      _ => '',
-    };
-    final badgeLabel = status != null ? status.badgeLabel : 'Waiting';
-    final badgeBg = (status == KitchenStatus.ready ||
-            status == KitchenStatus.served)
-        ? AppColors.success
-        : _navy;
-    final title = status != null
-        ? status.headline
-        : 'No active kitchen request';
-    final subtitle = activePlan != null
-        ? activePlan.kitchenStatus.subtitleForSlot(activePlan.mealSlot)
-        : (isUserMode
-            ? 'Vote on a $mealSlot poll above — it auto-locks once majority is reached.'
-            : 'Lock in a $mealSlot meal tier above to start cooking.');
+    final chef = ref.watch(activeChefProvider);
+    final chefName = chef == null ? 'Chef' : _titleCase(chef.name);
+    final headcount = members.where((m) {
+      return mealSlot == 'Lunch' ? m.eatingLunch : m.eatingDinner;
+    }).length;
+    final headcountText = members.isNotEmpty
+        ? ' · $headcount eating $mealSlot'
+        : '';
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
+    String badgeLabel;
+    String title;
+    String subtitle;
+    Color badgeColor = _navy;
+    final canOpenVotes = todayVotes.isNotEmpty;
+
+    String leadingDish = 'Nominated Dish';
+    if (todayVotes.isNotEmpty) {
+      final counts = <String, int>{};
+      for (final v in todayVotes) {
+        if (v.selectedDishName.trim().isNotEmpty) {
+          counts[v.selectedDishName.trim()] =
+              (counts[v.selectedDishName.trim()] ?? 0) + 1;
+        }
+      }
+      final sorted = counts.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      if (sorted.isNotEmpty) leadingDish = sorted.first.key;
+    }
+
+    if (hasAnyLocked) {
+      if (cookingStatus == 'ready') {
+        badgeLabel = 'Ready to Serve';
+        badgeColor = const Color(0xFF10B981);
+        title = '$mealSlot is Ready!';
+        subtitle = 'Household has been notified$headcountText.';
+      } else if (cookingStatus == 'cooking') {
+        badgeLabel = 'In Progress';
+        badgeColor = const Color(0xFF463FD6);
+        title = 'Your request is Cooking';
+        subtitle = '$mealSlot preparation is underway$headcountText.';
+      } else {
+        badgeLabel = 'Requested';
+        badgeColor = _navy;
+        title = 'Meal locked & ready to cook';
+        subtitle = 'Tap Start Cooking when you begin$headcountText.';
+      }
+    } else if (todayVotes.isNotEmpty) {
+      final total = todayVotes.length;
+      final voteWord = total == 1 ? 'vote' : 'votes';
+      badgeLabel = 'Live Voting · $total $voteWord';
+      badgeColor = const Color(0xFF463FD6);
+      title = 'Leading: $leadingDish';
+      subtitle = 'Tap to see voters, allergens & lock winner$headcountText';
+    } else {
+      badgeLabel = 'Pending';
+      title = 'No active kitchen request';
+      subtitle = 'Lock in a $mealSlot meal tier above to start cooking$headcountText.';
+    }
+
+    return SmoothTapScale(
+      enabled: canOpenVotes,
+      child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _navy, width: 1.2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                decoration: BoxDecoration(
-                  color: badgeBg,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: canOpenVotes
+              ? () => _showVotesAndAllergensSheet(
+                    context,
+                    ref,
+                    todayVotes,
+                    leadingDish: leadingDish,
+                    mealSlot: mealSlot,
+                    chefName: chefName,
+                  )
+              : null,
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: _navy, width: 1.2),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Icon(
-                      status == KitchenStatus.ready ||
-                              status == KitchenStatus.served
-                          ? Icons.check_circle_outline_rounded
-                          : Icons.soup_kitchen_outlined,
-                      color: Colors.white,
-                      size: 14,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: badgeColor,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            todayVotes.isNotEmpty && !hasAnyLocked
+                                ? Icons.how_to_vote_rounded
+                                : cookingStatus == 'ready' && hasAnyLocked
+                                    ? Icons.check_circle_outline_rounded
+                                    : Icons.soup_kitchen_outlined,
+                            color: Colors.white,
+                            size: 14,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            badgeLabel,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      badgeLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
+                    const Spacer(),
+                    if (canOpenVotes)
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: _navy,
+                        size: 20,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeOutCubic,
+                  child: Align(
+                    key: ValueKey<String>('$badgeLabel|$mealSlot|$title'),
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            color: _navy,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitle,
+                          style: const TextStyle(
+                            color: _bodySubtext,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (hasAnyLocked && cookingStatus != 'ready') ...[
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: cookingStatus == 'cooking'
+                            ? const Color(0xFF10B981)
+                            : _navy,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      onPressed: () async {
+                        final nextStatus =
+                            cookingStatus == 'cooking' ? 'ready' : 'cooking';
+                        ref.read(activeCookingStatusProvider.notifier).state =
+                            nextStatus;
+                        await ref
+                            .read(firestoreServiceProvider)
+                            .updateTodayCookingStatus(
+                              cookingStatus: nextStatus,
+                              mealSlot: mealSlot,
+                              chefName: chefName,
+                            );
+                      },
+                      icon: Icon(
+                        cookingStatus == 'cooking'
+                            ? Icons.check_rounded
+                            : Icons.local_fire_department_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        cookingStatus == 'cooking'
+                            ? 'Mark $mealSlot Ready'
+                            : 'Start Cooking $mealSlot',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showVotesAndAllergensSheet(
+    BuildContext context,
+    WidgetRef ref,
+    List<UserVote> votes, {
+    required String leadingDish,
+    required String mealSlot,
+    required String chefName,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Center(
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD1D5DB),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Household Votes & Allergens',
+                                style: TextStyle(
+                                  color: _navy,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${votes.length} ${votes.length == 1 ? 'member' : 'members'} voted today',
+                                style: const TextStyle(
+                                  color: _bodySubtext,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Material(
+                          color: const Color(0xFFF4F5FA),
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => Navigator.of(ctx).pop(),
+                            child: const SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: Icon(
+                                Icons.close_rounded,
+                                color: _bodySubtext,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: votes.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (_, index) {
+                          final v = votes[index];
+                          final initial = v.userName.trim().isNotEmpty
+                              ? v.userName.trim()[0].toUpperCase()
+                              : '?';
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: _navy,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 38,
+                                      height: 38,
+                                      decoration: const BoxDecoration(
+                                        color: _periwinkle,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        initial,
+                                        style: const TextStyle(
+                                          color: _navy,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            v.userName,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Voted: ${v.selectedDishName}',
+                                            style: const TextStyle(
+                                              color: _periwinkleMuted,
+                                              fontSize: 12.5,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                if (v.allergens.isNotEmpty)
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final allergen in v.allergens)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF47252B),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: const Color(0xFFEF4444)
+                                                  .withValues(alpha: 0.6),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '⚠ $allergen',
+                                            style: const TextStyle(
+                                              color: Color(0xFFFCA5A5),
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  )
+                                else
+                                  const Text(
+                                    'No allergens reported',
+                                    style: TextStyle(
+                                      color: _periwinkleMuted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                if (v.chefNote.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.08),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      'Chef Note: ${v.chefNote}',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _navy,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      onPressed: () async {
+                        await ref
+                            .read(firestoreServiceProvider)
+                            .closeTodayVotingAndLockWinner(
+                              winningDishName: leadingDish,
+                              chefName: chefName,
+                              mealSlot: mealSlot,
+                            );
+                        ref.invalidate(todayAllMealPlansProvider);
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      },
+                      icon: const Icon(Icons.lock_rounded, size: 18),
+                      label: Text(
+                        'Close Voting & Lock "$leadingDish"',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              if (activePlan != null) ...[
-                const Spacer(),
-                Flexible(
-                  child: Text(
-                    activePlan.mainDish,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: _navy,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 12),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeOutCubic,
-            child: Align(
-              key: ValueKey<String>('$badgeLabel|$mealSlot|$title'),
-              alignment: Alignment.centerLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: _navy,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: _bodySubtext,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
-          if (!isUserMode && activePlan != null && nextStatus != null) ...[
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () async {
-                  try {
-                    await ref
-                        .read(firestoreServiceProvider)
-                        .updateKitchenStatus(
-                          date: activePlan.date,
-                          tier: activePlan.tier,
-                          mealSlot: activePlan.mealSlot,
-                          docId: activePlan.resolvedId,
-                          status: nextStatus,
-                        );
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Could not update status: $e'),
-                          backgroundColor: AppColors.danger,
-                        ),
-                      );
-                    }
-                  }
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: _navy,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                icon: const Icon(
-                  Icons.play_arrow_rounded,
-                  size: 18,
-                  color: _periwinkle,
-                ),
-                label: Text(
-                  nextActionLabel,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }

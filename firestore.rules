@@ -32,8 +32,6 @@ service cloud.firestore {
     // -------------------------------------------------------------------
     match /chefs/{chefId} {
       allow read: if isSignedIn();
-      // Kitchen staff can manage accounts; voters may only create/update their
-      // own profile and cannot escalate their role or isAdmin flag.
       allow create: if isKitchenStaff() || (
         isSignedIn()
         && request.auth.uid == chefId
@@ -46,6 +44,15 @@ service cloud.firestore {
         && request.resource.data.get('role', '') == 'voter'
         && request.resource.data.get('isAdmin', false) == false
       );
+      allow delete: if isKitchenStaff();
+    }
+
+    // -------------------------------------------------------------------
+    // Household Members — Allergens & Lunch/Dinner Headcount (Chomp User Sync)
+    // -------------------------------------------------------------------
+    match /household_members/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
       allow delete: if isKitchenStaff();
     }
 
@@ -102,8 +109,6 @@ service cloud.firestore {
     // -------------------------------------------------------------------
     match /winning_meals/{docId} {
       allow read: if isSignedIn();
-      // Voters may create a winning_meals doc during majority/cutoff auto-lock,
-      // but only Kitchen Staff may update kitchenStatus or unlock/delete plans.
       allow create: if isSignedIn()
         && request.resource.data.mainDish is string
         && request.resource.data.mainDish.size() > 0;
@@ -135,12 +140,29 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------
+    // Kitchen Updates Feed (`kitchen_updates/{docId}` — Chomp User Sync)
+    // -------------------------------------------------------------------
+    match /kitchen_updates/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow delete: if isKitchenStaff();
+    }
+
+    // -------------------------------------------------------------------
     // 24-Hour Notifications Feed (`notifications/{notificationId}`)
     // -------------------------------------------------------------------
     match /notifications/{notificationId} {
       allow read: if isSignedIn();
       allow create, update: if isSignedIn();
       allow delete: if isKitchenStaff();
+    }
+
+    // -------------------------------------------------------------------
+    // App Config (`app_config/{docId}` — Timesheet Webhook & OTA Updates)
+    // -------------------------------------------------------------------
+    match /app_config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isKitchenStaff();
     }
   }
 }

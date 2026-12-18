@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/attendance_record.dart';
 import '../models/chef_account.dart';
 import '../models/dish.dart';
+import '../models/household_member.dart';
 import '../models/meal_plan.dart';
 import '../models/meal_slot.dart';
 import '../models/pantry_item.dart';
@@ -922,4 +923,16 @@ final smartDishMatchesProvider = Provider<List<SmartDishMatch>>((ref) {
   final dishes = ref.watch(allDishesStreamProvider).valueOrNull ?? const [];
   final pantry = ref.watch(pantryItemsStreamProvider).valueOrNull ?? const [];
   return SmartDishMatch.rankDishes(dishes, pantry);
+});
+
+/// Live stream of today's household votes from `voting_sessions/{today}/votes`.
+final todayVotesProvider = StreamProvider<List<UserVote>>((ref) {
+  final firestore = ref.watch(firestoreServiceProvider);
+  return firestore.streamVotesForSession(firestore.todayString);
+});
+
+/// Live stream of household members (allergens & Lunch/Dinner headcount).
+final householdMembersProvider = StreamProvider<List<HouseholdMember>>((ref) {
+  final firestore = ref.watch(firestoreServiceProvider);
+  return firestore.streamHouseholdMembers();
 });

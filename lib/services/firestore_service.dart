@@ -8,6 +8,7 @@ import '../models/app_notification.dart';
 import '../models/attendance_record.dart';
 import '../models/chef_account.dart';
 import '../models/dish.dart';
+import '../models/household_member.dart';
 import '../models/meal_plan.dart';
 import '../models/meal_slot.dart';
 import '../models/pantry_item.dart';
@@ -603,8 +604,12 @@ class FirestoreService {
         : MealPlan.buildDocId(date: date, mealSlot: mealSlot, tier: tier);
     final docRef = _db.collection('winning_meals').doc(targetId);
 
+    final cookingStatusStr = status == KitchenStatus.pending
+        ? 'requested'
+        : (status == KitchenStatus.served ? 'ready' : status.name);
     await docRef.update({
       'kitchenStatus': status.name,
+      'cookingStatus': cookingStatusStr,
       'updatedAt': FieldValue.serverTimestamp(),
     });
 
@@ -2317,5 +2322,123 @@ class FirestoreService {
       debugPrint('FirestoreService.seedFilipinoPremiumDishesIfNeeded failed: $e');
       return 0;
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Chomp User Sync: Household Members, Cooking Status, Kitchen Updates & Voting
+  // ---------------------------------------------------------------------------
+
+  /// Streams all household members (allergens & eatingLunch/eatingDinner headcount).
+  Stream<List<HouseholdMember>> streamHouseholdMembers() {
+    return _db.collection('household_members').snapshots().map((snap) {
+      return snap.docs
+          .map((doc) => HouseholdMember.fromFirestore(doc.data(), uid: doc.id))
+          .toList();
+    });
+  }
+
+  /// Writes a notification to `kitchen_updates` for Chomp User's bell & sheet.
+  Future<void> addKitchenUpdate({
+    required String title,
+    required String body,
+    required String type, // 'cooking' | 'locked' | 'chef_clock_in' | 'unlocked'
+  }) async {
+    try {
+      await _db.collection('kitchen_updates').add({
+        'title': title,
+        'body': body,
+        'type': type,
+        'createdAt': DateTime.now().toIso8601String(),
+        'readBy': <String>[],
+      });
+    } catch (_) {}
+  }
+
+  /// Updates `cookingStatus` ("cooking" | "ready") and `mealSlot` ("lunch" | "dinner")
+  /// on today's `winning_meals` docs and posts a `kitchen_updates` alert.
+  Future<void> updateTodayCookingStatus({
+    required String cookingStatus,
+    required String mealSlot,
+    required String chefName,
+  }) async {
+    final slotLower = mealSlot.toLowerCase();
+    final today = todayString;
+    final snap = await _db
+        .collection('winning_meals')
+        .where('date', isEqualTo: today)
+        .get();
+
+    final batch = _db.batch();
+    for (final doc in snap.docs) {
+      batch.set(
+        doc.reference,
+        {
+          'cookingStatus': cookingStatus,
+          'mealSlot': slotLower,
+          'updatedAt': DateTime.now().toIso8601String(),
+        },
+        SetOptions(merge: true),
+      );
+    }
+    if (snap.docs.isNotEmpty) {
+      await batch.commit();
+    }
+
+    final isReady = cookingStatus == 'ready';
+    await addKitchenUpdate(
+      title: isReady ? '$mealSlot is Ready!' : '$mealSlot is Cooking',
+      body: isReady
+          ? '$chefName finished preparing $mealSlot. Time to eat!'
+          : '$chefName started cooking $mealSlot.',
+      type: 'cooking',
+    );
+  }
+
+  /// Closes today's voting session (`status: "closed"`), locks the winning dish
+  /// into `winning_meals` + `meal_plans`, and notifies Chomp User.
+  Future<void> closeTodayVotingAndLockWinner({
+    required String winningDishName,
+    required String chefName,
+    required String mealSlot,
+    PlanTier tier = PlanTier.standard,
+  }) async {
+    final today = todayString;
+    final slotLower = mealSlot.toLowerCase();
+    final now = DateTime.now();
+
+    final sessionRef = _db.collection('voting_sessions').doc(today);
+    await sessionRef.set(
+      {
+        'date': today,
+        'status': 'closed',
+        'closedAt': Timestamp.fromDate(now),
+        'winningDishName': winningDishName,
+        'lockedBy': chefName,
+      },
+      SetOptions(merge: true),
+    );
+
+    final docId = '${today}_${tier.name}';
+    final payload = {
+      'date': today,
+      'tier': tier.name,
+      'mainDish': winningDishName,
+      'sideDish': '',
+      'mainFamily': winningDishName,
+      'chefName': chefName,
+      'mealSlot': slotLower,
+      'cookingStatus': 'requested',
+      'lockedAt': now.toIso8601String(),
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+
+    await _db.collection('winning_meals').doc(docId).set(payload, SetOptions(merge: true));
+    await _db.collection('meal_plans').doc(docId).set(payload, SetOptions(merge: true));
+
+    await addKitchenUpdate(
+      title: 'Voting Closed — Winner Locked In!',
+      body: '$winningDishName won for $mealSlot and was locked in by $chefName.',
+      type: 'locked',
+    );
   }
 }
