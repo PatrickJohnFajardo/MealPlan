@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meal_voter/data/filipino_premium_menu.dart';
 import 'package:meal_voter/models/attendance_record.dart';
 import 'package:meal_voter/models/chef_account.dart';
 import 'package:meal_voter/models/dish.dart';
@@ -667,6 +668,21 @@ void main() {
       expect(filter.isDishLockedOut(dishes[0], locked), isTrue);
       expect(filter.isDishLockedOut(dishes[1], locked), isTrue);
       expect(filter.isDishLockedOut(dishes[2], locked), isFalse);
+    });
+
+    test('FilipinoPremiumMenu provides valid servable Main and Side dishes for Premium Spinner', () {
+      final dishes = FilipinoPremiumMenu.dishes;
+      final ids = dishes.map((d) => d.id).toSet();
+      final mains = dishes.where((d) => d.isMain).toList();
+      final sides = dishes.where((d) => d.isSide).toList();
+
+      expect(ids.length, dishes.length); // All IDs unique
+      expect(mains.length, greaterThanOrEqualTo(15));
+      expect(sides.length, greaterThanOrEqualTo(6));
+      expect(dishes.every((d) => d.tiers.contains(PlanTier.premium)), isTrue);
+      expect(dishes.every((d) => d.family.trim().isNotEmpty), isTrue);
+      expect(mains.any((d) => d.isSaucy), isTrue);
+      expect(mains.any((d) => !d.isSaucy), isTrue);
     });
   });
 

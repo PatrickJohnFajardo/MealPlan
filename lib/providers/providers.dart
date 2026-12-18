@@ -101,6 +101,9 @@ final tierMenuProvider =
     await ref.watch(authProvider.future);
   } catch (_) {}
   final firestoreService = ref.read(firestoreServiceProvider);
+  if (tier == PlanTier.premium) {
+    await firestoreService.seedFilipinoPremiumDishesIfNeeded();
+  }
   return firestoreService.getDishes(
     tier: tier,
     onlyActive: true,

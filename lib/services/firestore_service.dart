@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
+import '../data/filipino_premium_menu.dart';
 import '../models/app_notification.dart';
 import '../models/attendance_record.dart';
 import '../models/chef_account.dart';
@@ -2175,5 +2176,47 @@ class FirestoreService {
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       return list;
     });
+  }
+
+  static bool _premiumMenuSeeded = false;
+
+  /// Ensures the curated, kitchen-servable **Filipino Premium** dishes
+  /// (`FilipinoPremiumMenu.dishes`) exist in Firestore `dishes` for the
+  /// `PlanTier.premium` Spinner.
+  ///
+  /// Idempotent & non-destructive: skips any dish that already exists by ID or
+  /// normalized name so Chef edits or deactivations are never overwritten.
+  Future<int> seedFilipinoPremiumDishesIfNeeded() async {
+    if (_premiumMenuSeeded) return 0;
+    try {
+      final snap = await _db.collection('dishes').get();
+      final existingIds = snap.docs.map((d) => d.id).toSet();
+      final existingNames = snap.docs
+          .map((d) => (d.data()['name'] as String? ?? '').trim().toLowerCase())
+          .where((n) => n.isNotEmpty)
+          .toSet();
+
+      final batch = _db.batch();
+      int added = 0;
+      for (final dish in FilipinoPremiumMenu.dishes) {
+        final normName = dish.name.trim().toLowerCase();
+        if (existingIds.contains(dish.id) || existingNames.contains(normName)) {
+          continue;
+        }
+        batch.set(
+          _db.collection('dishes').doc(dish.id),
+          dish.toFirestore(),
+        );
+        added++;
+      }
+      if (added > 0) {
+        await batch.commit();
+      }
+      _premiumMenuSeeded = true;
+      return added;
+    } catch (e) {
+      debugPrint('FirestoreService.seedFilipinoPremiumDishesIfNeeded failed: $e');
+      return 0;
+    }
   }
 }
