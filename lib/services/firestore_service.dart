@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
+import '../data/fast_food_menu.dart';
 import '../data/filipino_premium_menu.dart';
 import '../data/ilonggo_standard_menu.dart';
 import '../models/app_notification.dart';
@@ -2181,6 +2182,51 @@ class FirestoreService {
 
   static bool _premiumMenuSeeded = false;
   static bool _standardIlonggoSeeded = false;
+  static bool _fastFoodSeeded = false;
+
+  /// Ensures the curated **Filipino Fast Food** dishes (`FastFoodMenu.dishes`)
+  /// exist in Firestore `dishes` for the `PlanTier.fastFood` Spinner.
+  Future<int> seedFastFoodDishesIfNeeded() async {
+    if (_fastFoodSeeded) return 0;
+    try {
+      final snap = await _db.collection('dishes').get();
+      final byId = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      final byName = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      for (final doc in snap.docs) {
+        byId[doc.id] = doc;
+        final name = (doc.data()['name'] as String? ?? '').trim().toLowerCase();
+        if (name.isNotEmpty) byName[name] = doc;
+      }
+
+      final batch = _db.batch();
+      int changed = 0;
+      for (final dish in FastFoodMenu.dishes) {
+        final normName = dish.name.trim().toLowerCase();
+        final existing = byId[dish.id] ?? byName[normName];
+        if (existing != null) {
+          final tiers = ((existing.data()?['tiers'] as List<dynamic>?) ?? [])
+              .map((e) => e.toString())
+              .toSet();
+          if (!tiers.contains(PlanTier.fastFood.name)) {
+            tiers.add(PlanTier.fastFood.name);
+            batch.update(existing.reference, {'tiers': tiers.toList()});
+            changed++;
+          }
+          continue;
+        }
+        batch.set(_db.collection('dishes').doc(dish.id), dish.toFirestore());
+        changed++;
+      }
+      if (changed > 0) {
+        await batch.commit();
+      }
+      _fastFoodSeeded = true;
+      return changed;
+    } catch (e) {
+      debugPrint('FirestoreService.seedFastFoodDishesIfNeeded failed: $e');
+      return 0;
+    }
+  }
 
   /// Ensures the curated **Ilonggo Standard** dishes (`IlonggoStandardMenu.dishes`)
   /// exist in Firestore `dishes` for the `PlanTier.standard` Spinner.

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meal_voter/data/fast_food_menu.dart';
 import 'package:meal_voter/data/filipino_premium_menu.dart';
 import 'package:meal_voter/data/ilonggo_standard_menu.dart';
 import 'package:meal_voter/models/attendance_record.dart';
@@ -699,6 +700,19 @@ void main() {
       expect(dishes.every((d) => d.family.trim().isNotEmpty), isTrue);
       expect(mains.any((d) => d.isSaucy), isTrue);
       expect(mains.any((d) => !d.isSaucy), isTrue);
+    });
+
+    test('FastFoodMenu provides valid Filipino Fast Food Main and Side dishes', () {
+      final dishes = FastFoodMenu.dishes;
+      final ids = dishes.map((d) => d.id).toSet();
+      final mains = dishes.where((d) => d.isMain).toList();
+      final sides = dishes.where((d) => d.isSide).toList();
+
+      expect(ids.length, dishes.length);
+      expect(mains.length, greaterThanOrEqualTo(10));
+      expect(sides.length, greaterThanOrEqualTo(4));
+      expect(dishes.every((d) => d.tiers.contains(PlanTier.fastFood)), isTrue);
+      expect(dishes.every((d) => d.family.trim().isNotEmpty), isTrue);
     });
   });
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/dish.dart';
 import '../models/meal_plan.dart';
+import '../models/meal_slot.dart';
 import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
@@ -34,6 +35,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     final activeTier = widget.initialTier ??
         ref.watch(selectedTierProvider) ??
         PlanTier.standard;
+    final activeSlot = ref.watch(selectedMealSlotProvider);
     final activeChef = ref.watch(activeChefProvider);
     final chefName = activeChef?.name ?? 'CHEF';
 
@@ -65,6 +67,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
             future: firestore.getMealPlan(
               date: firestore.todayString,
               tier: activeTier,
+              mealSlot: activeSlot,
             ),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting &&
@@ -73,11 +76,17 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
               }
               _initializePlanner(
                 tier: activeTier,
+                mealSlot: activeSlot,
                 eligible: eligible,
                 chefName: chefName,
                 existingPlan: snapshot.data,
               );
-              return _buildPlannerContent(activeTier, chefName, eligible);
+              return _buildPlannerContent(
+                activeTier,
+                activeSlot,
+                chefName,
+                eligible,
+              );
             },
           ),
         ),
@@ -87,6 +96,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
 
   void _initializePlanner({
     required PlanTier tier,
+    required MealSlot mealSlot,
     required List<Dish> eligible,
     required String chefName,
     MealPlan? existingPlan,
@@ -99,6 +109,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
       final notifier = ref.read(votingProvider.notifier);
       notifier.initializeForTier(
         tier: tier,
+        mealSlot: mealSlot,
         eligibleDishes: eligible,
         chefName: chefName,
         existingPlan: existingPlan,
@@ -157,6 +168,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
 
   Widget _buildPlannerContent(
     PlanTier tier,
+    MealSlot mealSlot,
     String chefName,
     List<Dish> eligible,
   ) {
@@ -277,7 +289,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Session · ${_titleCase(chefName)}',
+                                  '${mealSlot.displayName} · ${_titleCase(chefName)}',
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: _periwinkleMuted,

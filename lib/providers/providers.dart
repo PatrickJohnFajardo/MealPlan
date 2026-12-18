@@ -105,6 +105,8 @@ final tierMenuProvider =
     await firestoreService.seedFilipinoPremiumDishesIfNeeded();
   } else if (tier == PlanTier.standard) {
     await firestoreService.seedIlonggoStandardDishesIfNeeded();
+  } else if (tier == PlanTier.fastFood) {
+    await firestoreService.seedFastFoodDishesIfNeeded();
   }
   return firestoreService.getDishes(
     tier: tier,

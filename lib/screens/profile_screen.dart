@@ -295,7 +295,7 @@ class ProfileScreen extends ConsumerWidget {
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
-                        if (chef != null && chef.isChefOrAdmin) ...[
+                        if (chef != null && chef.isKitchenStaff) ...[
                           _TimeInCard(chefId: chef.id, chefName: name),
                           Divider(
                             color: _navy.withValues(alpha: 0.75),
