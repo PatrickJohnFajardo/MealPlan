@@ -24,7 +24,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
   String _categoryFilter = 'All'; // 'All', 'Main', 'Side'
   PlanTier? _tierFilter; // null = all tiers
   bool _onlyActiveFilter = false;
-  bool _isImporting = false;
+  final bool _isImporting = false;
 
   static const _navy = Color(0xFF181A33);
   static const _periwinkle = Color(0xFF7C8BFF);
@@ -38,11 +38,6 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
 
     ref.listen<int>(addDishTriggerProvider, (prev, next) {
       if (prev != next) _openDishDialog(context);
-    });
-
-    // Auto-sync the Google Sheet every time the Search tab is opened.
-    ref.listen<int>(navIndexProvider, (prev, next) {
-      if (next == 1 && prev != 1) _syncFromSheets();
     });
 
     return Scaffold(
@@ -1362,44 +1357,6 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
 
     if (confirm == true) {
       await ref.read(firestoreServiceProvider).deleteDish(dish.id);
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Google Sheets One-Click Migration
-  // ---------------------------------------------------------------------------
-
-  Future<void> _syncFromSheets() async {
-    if (_isImporting) return;
-    setState(() => _isImporting = true);
-
-    try {
-      final sheetService = ref.read(sheetServiceProvider);
-      final firestoreService = ref.read(firestoreServiceProvider);
-
-      // Fetch dishes for each tier and import into Firestore
-      for (final tier in PlanTier.values) {
-        final tierDishes = await sheetService.fetchMenuForTier(tier);
-        if (tierDishes.isNotEmpty) {
-          await firestoreService.importDishes(
-            tierDishes,
-            defaultTier: tier,
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.danger,
-            content: Text('Failed to sync menu: $e'),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isImporting = false);
-      }
     }
   }
 
