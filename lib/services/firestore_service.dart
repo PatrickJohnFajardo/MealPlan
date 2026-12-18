@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import '../data/filipino_premium_menu.dart';
+import '../data/ilonggo_standard_menu.dart';
 import '../models/app_notification.dart';
 import '../models/attendance_record.dart';
 import '../models/chef_account.dart';
@@ -2179,6 +2180,58 @@ class FirestoreService {
   }
 
   static bool _premiumMenuSeeded = false;
+  static bool _standardIlonggoSeeded = false;
+
+  /// Ensures the curated **Ilonggo Standard** dishes (`IlonggoStandardMenu.dishes`)
+  /// exist in Firestore `dishes` for the `PlanTier.standard` Spinner.
+  ///
+  /// Idempotent & non-destructive: if a dish with the same name already exists
+  /// (e.g. in Premium), appends `PlanTier.standard` to its `tiers` array rather
+  /// than duplicating it.
+  Future<int> seedIlonggoStandardDishesIfNeeded() async {
+    if (_standardIlonggoSeeded) return 0;
+    try {
+      final snap = await _db.collection('dishes').get();
+      final byId = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      final byName = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      for (final doc in snap.docs) {
+        byId[doc.id] = doc;
+        final name = (doc.data()['name'] as String? ?? '').trim().toLowerCase();
+        if (name.isNotEmpty) byName[name] = doc;
+      }
+
+      final batch = _db.batch();
+      int changed = 0;
+      for (final dish in IlonggoStandardMenu.dishes) {
+        final normName = dish.name.trim().toLowerCase();
+        final existing = byId[dish.id] ?? byName[normName];
+        if (existing != null) {
+          final tiers = ((existing.data()?['tiers'] as List<dynamic>?) ?? [])
+              .map((e) => e.toString())
+              .toSet();
+          if (!tiers.contains(PlanTier.standard.name)) {
+            tiers.add(PlanTier.standard.name);
+            batch.update(existing.reference, {'tiers': tiers.toList()});
+            changed++;
+          }
+          continue;
+        }
+        batch.set(
+          _db.collection('dishes').doc(dish.id),
+          dish.toFirestore(),
+        );
+        changed++;
+      }
+      if (changed > 0) {
+        await batch.commit();
+      }
+      _standardIlonggoSeeded = true;
+      return changed;
+    } catch (e) {
+      debugPrint('FirestoreService.seedIlonggoStandardDishesIfNeeded failed: $e');
+      return 0;
+    }
+  }
 
   /// Ensures the curated, kitchen-servable **Filipino Premium** dishes
   /// (`FilipinoPremiumMenu.dishes`) exist in Firestore `dishes` for the

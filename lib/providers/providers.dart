@@ -103,6 +103,8 @@ final tierMenuProvider =
   final firestoreService = ref.read(firestoreServiceProvider);
   if (tier == PlanTier.premium) {
     await firestoreService.seedFilipinoPremiumDishesIfNeeded();
+  } else if (tier == PlanTier.standard) {
+    await firestoreService.seedIlonggoStandardDishesIfNeeded();
   }
   return firestoreService.getDishes(
     tier: tier,

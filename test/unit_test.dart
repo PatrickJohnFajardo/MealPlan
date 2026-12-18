@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_voter/data/filipino_premium_menu.dart';
+import 'package:meal_voter/data/ilonggo_standard_menu.dart';
 import 'package:meal_voter/models/attendance_record.dart';
 import 'package:meal_voter/models/chef_account.dart';
 import 'package:meal_voter/models/dish.dart';
@@ -680,6 +681,21 @@ void main() {
       expect(mains.length, greaterThanOrEqualTo(15));
       expect(sides.length, greaterThanOrEqualTo(6));
       expect(dishes.every((d) => d.tiers.contains(PlanTier.premium)), isTrue);
+      expect(dishes.every((d) => d.family.trim().isNotEmpty), isTrue);
+      expect(mains.any((d) => d.isSaucy), isTrue);
+      expect(mains.any((d) => !d.isSaucy), isTrue);
+    });
+
+    test('IlonggoStandardMenu provides valid everyday Ilonggo Main and Side dishes for Standard Spinner', () {
+      final dishes = IlonggoStandardMenu.dishes;
+      final ids = dishes.map((d) => d.id).toSet();
+      final mains = dishes.where((d) => d.isMain).toList();
+      final sides = dishes.where((d) => d.isSide).toList();
+
+      expect(ids.length, dishes.length);
+      expect(mains.length, greaterThanOrEqualTo(10));
+      expect(sides.length, greaterThanOrEqualTo(4));
+      expect(dishes.every((d) => d.tiers.contains(PlanTier.standard)), isTrue);
       expect(dishes.every((d) => d.family.trim().isNotEmpty), isTrue);
       expect(mains.any((d) => d.isSaucy), isTrue);
       expect(mains.any((d) => !d.isSaucy), isTrue);
