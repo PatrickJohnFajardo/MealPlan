@@ -171,7 +171,7 @@ class ProfileScreen extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const _DishFamilyDropdown(),
+                        const _SwitchUserDropdown(),
                       ],
                     ),
                   ),
@@ -292,75 +292,6 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     _ActivitySection(chef: chef),
-                    const SizedBox(height: 12),
-                    SmoothTapScale(
-                      child: Material(
-                        color: _cardNavy,
-                        borderRadius: BorderRadius.circular(20),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const HistoryScreen(),
-                              ),
-                            );
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 16,
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 42,
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    color: _indigo.withValues(alpha: 0.25),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Icon(
-                                    Icons.history_rounded,
-                                    color: _periwinkle,
-                                    size: 21,
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                const Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Meal History',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      SizedBox(height: 2),
-                                      Text(
-                                        'View or delete past locked-in meals',
-                                        style: TextStyle(
-                                          color: _periwinkleMuted,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: _periwinkleMuted,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
 
                   if (isAdmin) ...[
@@ -1195,39 +1126,85 @@ class _TimeInCardState extends State<_TimeInCard> {
   }
 }
 
-class _DishFamilyDropdown extends StatefulWidget {
-  const _DishFamilyDropdown();
+class _SwitchUserDropdown extends ConsumerWidget {
+  const _SwitchUserDropdown();
 
   @override
-  State<_DishFamilyDropdown> createState() => _DishFamilyDropdownState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeChef = ref.watch(activeChefProvider);
+    final chefsAsync = ref.watch(allChefsStreamProvider);
+    final chefs = (chefsAsync.valueOrNull ?? ChefAccount.defaultChefs)
+        .where((c) => c.isActive)
+        .toList();
 
-class _DishFamilyDropdownState extends State<_DishFamilyDropdown> {
-  String _selected = 'Dish Family';
-  static const _options = ['Dish Family', 'Fast Food', 'Standard', 'Premium'];
-
-  @override
-  Widget build(BuildContext context) {
     return PopupMenuButton<String>(
       color: const Color(0xFF222546),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: Color(0xFF4A5399), width: 1),
       ),
-      onSelected: (value) => setState(() => _selected = value),
+      onSelected: (value) async {
+        if (value == '__google__') {
+          await ref.read(sessionServiceProvider).clearSession();
+          try {
+            await FirebaseAuth.instance.signOut();
+          } catch (_) {}
+          ref.read(clockInCompletedProvider.notifier).state = false;
+          ref.read(activeChefProvider.notifier).state = null;
+          ref.read(navIndexProvider.notifier).state = 0;
+          return;
+        }
+        final picked = chefs.where((c) => c.id == value).firstOrNull;
+        if (picked != null) {
+          ref.read(activeChefProvider.notifier).state = picked;
+        }
+      },
       itemBuilder: (_) => [
-        for (final opt in _options)
+        for (final c in chefs)
           PopupMenuItem<String>(
-            value: opt,
-            child: Text(
-              opt,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
+            value: c.id,
+            child: Row(
+              children: [
+                Icon(
+                  c.id == activeChef?.id
+                      ? Icons.check_circle_rounded
+                      : Icons.person_outline_rounded,
+                  size: 16,
+                  color: c.id == activeChef?.id
+                      ? const Color(0xFF7C8BFF)
+                      : Colors.white70,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  c.name,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(
+          value: '__google__',
+          child: Row(
+            children: [
+              Icon(Icons.switch_account_rounded,
+                  size: 16, color: Color(0xFF7C8BFF)),
+              SizedBox(width: 8),
+              Text(
+                'Switch Google Account',
+                style: TextStyle(
+                  color: Color(0xFF7C8BFF),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1236,19 +1213,19 @@ class _DishFamilyDropdownState extends State<_DishFamilyDropdown> {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFF3A3F73)),
         ),
-        child: Row(
+        child: const Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              _selected,
-              style: const TextStyle(
+              'Switch User',
+              style: TextStyle(
                 color: Colors.white,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
               ),
             ),
-            const SizedBox(width: 6),
-            const Icon(
+            SizedBox(width: 6),
+            Icon(
               Icons.keyboard_arrow_down_rounded,
               color: Color(0xFF7C8BFF),
               size: 18,
@@ -1303,7 +1280,13 @@ class _ActivitySection extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(20),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: () => ref.read(navIndexProvider.notifier).state = 3,
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const HistoryScreen(),
+                      ),
+                    );
+                  },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 18, vertical: 14),
