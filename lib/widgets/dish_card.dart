@@ -1,26 +1,17 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/dish.dart';
-import '../theme/app_theme.dart';
 
-/// A slot-machine style card displaying and spinning meal course options.
-///
-/// Features:
-/// - Smooth downward spin animation that gradually decelerates and settles with a mechanical reel clunk.
-/// - Cylindrical vignette gradients at top and bottom to simulate a curved physical slot reel drum.
-/// - Centered payline alignment markers.
-/// - Locked status badge indicator.
+/// A slot-machine style dish name that spins between meal course options.
 class DishCard extends StatefulWidget {
   final Dish? dish;
   final VoidCallback? onTap;
-  final bool isLocked;
   final double height;
 
   const DishCard({
     super.key,
     this.dish,
     this.onTap,
-    this.isLocked = false,
     this.height = 110.0,
   });
 
@@ -127,188 +118,56 @@ class DishCardState extends State<DishCard> with SingleTickerProviderStateMixin 
   @override
   Widget build(BuildContext context) {
     final effectiveDish = _displayedDish ?? widget.dish;
-    final locked = widget.isLocked;
-    const radius = BorderRadius.all(Radius.circular(18));
-    const reelBg = Color(0xFF12142A);
-    const reelBorder = Color(0xFF333860);
 
     return GestureDetector(
       onTap: widget.onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
+      child: SizedBox(
         width: double.infinity,
         height: widget.height,
-        decoration: BoxDecoration(
-          color: locked ? AppColors.successSoft : reelBg,
-          borderRadius: radius,
-          border: Border.all(
-            color: locked
-                ? AppColors.success.withValues(alpha: 0.65)
-                : reelBorder,
-            width: locked ? 1.5 : 1.1,
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: Stack(
-            children: [
-              // Reel Viewport
-              Positioned.fill(
-                child: _isSpinning && _reelItems.isNotEmpty
-                    ? AnimatedBuilder(
-                        animation: _animation,
-                        builder: (context, child) {
-                          final currentPos = _animation.value;
-                          return Transform.translate(
-                            offset: Offset(0, -currentPos * widget.height),
-                            child: OverflowBox(
-                              alignment: Alignment.topCenter,
-                              maxHeight: double.infinity,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: _reelItems.map((name) {
-                                  return _buildReelItem(name);
-                                }).toList(),
-                              ),
-                            ),
-                          );
-                        },
-                      )
-                    : Center(
-                        child: effectiveDish == null
-                            ? _buildEmpty()
-                            : Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 20),
-                                child: _buildDishText(effectiveDish.name),
-                              ),
+        child: ClipRect(
+          child: _isSpinning && _reelItems.isNotEmpty
+              ? AnimatedBuilder(
+                  animation: _animation,
+                  builder: (context, child) {
+                    return Transform.translate(
+                      offset: Offset(0, -_animation.value * widget.height),
+                      child: OverflowBox(
+                        alignment: Alignment.topCenter,
+                        maxHeight: double.infinity,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final name in _reelItems)
+                              _buildReelItem(_titleCase(name)),
+                          ],
+                        ),
                       ),
-              ),
-
-              // Top Vignette (gives 3D cylinder depth)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 30,
-                child: IgnorePointer(child: _fade(Alignment.topCenter)),
-              ),
-
-              // Bottom Vignette (gives 3D cylinder depth)
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                height: 30,
-                child: IgnorePointer(child: _fade(Alignment.bottomCenter)),
-              ),
-
-              // Left Payline Notch
-              Positioned(
-                left: 0,
-                top: (widget.height / 2) - 16,
-                child: _notch(left: true),
-              ),
-
-              // Right Payline Notch
-              Positioned(
-                right: 0,
-                top: (widget.height / 2) - 16,
-                child: _notch(left: false),
-              ),
-
-              // Locked Badge Indicator
-              if (locked)
-                const Positioned(
-                  top: 10,
-                  right: 12,
-                  child: AppBadge(
-                    label: 'Locked',
-                    color: AppColors.success,
-                    icon: Icons.lock_rounded,
-                  ),
-                ),
-            ],
-          ),
+                    );
+                  },
+                )
+              : _buildReelItem(effectiveDish == null
+                  ? 'Spinning up options…'
+                  : _titleCase(effectiveDish.name)),
         ),
       ),
-    );
-  }
-
-  Widget _fade(Alignment from) {
-    final base = widget.isLocked ? AppColors.successSoft : const Color(0xFF12142A);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: from,
-          end: from == Alignment.topCenter
-              ? Alignment.bottomCenter
-              : Alignment.topCenter,
-          colors: [base, base.withValues(alpha: 0)],
-        ),
-      ),
-    );
-  }
-
-  Widget _notch({required bool left}) {
-    final color = widget.isLocked ? AppColors.success : const Color(0xFF7C8BFF);
-    return Container(
-      width: 18,
-      height: 32,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.horizontal(
-          left: left ? Radius.zero : const Radius.circular(8),
-          right: left ? const Radius.circular(8) : Radius.zero,
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        left ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
-        color: Colors.white,
-        size: 16,
-      ),
-    );
-  }
-
-  Widget _buildEmpty() {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.casino_rounded,
-            size: 18, color: AppColors.textMuted.withValues(alpha: 0.8)),
-        const SizedBox(width: 8),
-        const Text(
-          'Spinning up options…',
-          style: TextStyle(color: AppColors.textMuted, fontSize: 14),
-        ),
-      ],
     );
   }
 
   Widget _buildReelItem(String name) {
     return Container(
       height: widget.height,
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: name.isEmpty ? const SizedBox.shrink() : _buildDishText(name),
-    );
-  }
-
-  Widget _buildDishText(String name) {
-    return Text(
-      _titleCase(name),
-      textAlign: TextAlign.center,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: widget.isLocked
-            ? const Color(0xFF065F46)
-            : AppColors.textPrimary,
-        fontSize: 21,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.3,
-        height: 1.25,
+      width: double.infinity,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+        ),
       ),
     );
   }

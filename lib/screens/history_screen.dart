@@ -5,7 +5,6 @@ import '../models/meal_plan.dart';
 import '../models/plan_tier.dart';
 import '../providers/providers.dart';
 import '../theme/app_theme.dart';
-import '../widgets/flame_mascot.dart';
 import '../widgets/meal_loading_animation.dart';
 import '../widgets/smooth_motion.dart';
 import 'main_shell.dart';
@@ -18,13 +17,14 @@ class HistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
-  static const _navy = Color(0xFF181A33);
-  static const _innerNavy = Color(0xFF232645);
-  static const _pillNavy = Color(0xFF2B2F52);
+  static const _bgNavy = Color(0xFF15172E);
+  static const _cardNavy = Color(0xFF1D2040);
+  static const _innerNavy = Color(0xFF14162B);
+  static const _borderIndigo = Color(0xFF4A5399);
+  static const _indigo = Color(0xFF463FD6);
+  static const _iconTileBg = Color(0xFF33347A);
+  static const _periwinkle = Color(0xFF7C8BFF);
   static const _periwinkleMuted = Color(0xFF8E95B8);
-  static const _fieldBorder = Color(0xFFD5D8E4);
-  static const _mutedText = Color(0xFF7A7F9A);
-  static const _deleteRed = Color(0xFFE5484D);
 
   PlanTier? _selectedTier;
 
@@ -33,168 +33,82 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final historyAsync = ref.watch(mealPlanHistoryProvider);
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: Column(
-        children: [
-          _buildTopBar(),
-          Expanded(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _buildFilterChip(null, 'All Tiers'),
-                            const SizedBox(width: 8),
-                            for (final tier in PlanTier.values) ...[
-                              _buildFilterChip(tier, tier.prettyName),
-                              const SizedBox(width: 8),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Expanded(
-                        child: historyAsync.when(
-                          data: (plans) {
-                            final filtered = _selectedTier == null
-                                ? plans
-                                : plans
-                                    .where((p) => p.tier == _selectedTier)
-                                    .toList();
-                            return _buildHistoryList(context, filtered);
-                          },
-                          loading: () => const Center(
-                            child: MealLoadingAnimation(
-                              message: 'LOADING HISTORY',
-                              width: 150,
-                              height: 95,
-                            ),
-                          ),
-                          error: (err, _) => Center(
-                            child: Container(
-                              padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: _fieldBorder),
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.error_outline_rounded,
-                                      color: AppColors.danger, size: 36),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    'Error loading history: $err',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(color: _mutedText),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTopBar() {
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
-      child: Container(
-        width: double.infinity,
-        color: _navy,
-        child: SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Stack(
-                clipBehavior: Clip.none,
+      backgroundColor: _bgNavy,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Positioned(
-                    right: -20,
-                    bottom: -40,
-                    child: IgnorePointer(
-                      child: FlameMascot(
-                        size: 126,
-                        showGlow: false,
-                        peekIn: true,
-                      ),
+                  _buildTopBar(),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Delete a past meal to make its dishes eligible for reroll again.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _periwinkleMuted,
+                      fontSize: 12.5,
+                      height: 1.35,
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  const SizedBox(height: 16),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
                       children: [
-                        SmoothTapScale(
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () =>
-                                ref.read(navIndexProvider.notifier).state = 0,
-                            child: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: _navy,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.45),
-                                  width: 1.2,
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.chevron_left_rounded,
-                                size: 24,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
+                        _buildFilterChip(null, 'All Tiers'),
+                        const SizedBox(width: 8),
+                        for (final tier in PlanTier.values) ...[
+                          _buildFilterChip(tier, tier.prettyName),
+                          const SizedBox(width: 8),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Expanded(
+                    child: historyAsync.when(
+                      data: (plans) {
+                        final filtered = _selectedTier == null
+                            ? plans
+                            : plans
+                                .where((p) => p.tier == _selectedTier)
+                                .toList();
+                        return _buildHistoryList(context, filtered);
+                      },
+                      loading: () => const Center(
+                        child: MealLoadingAnimation(
+                          message: 'LOADING HISTORY',
+                          width: 150,
+                          height: 95,
                         ),
-                        const SizedBox(height: 20),
-                        const Padding(
-                          padding: EdgeInsets.only(right: 116),
+                      ),
+                      error: (err, _) => Center(
+                        child: Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: _cardNavy,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: _borderIndigo),
+                          ),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
+                              const Icon(Icons.error_outline_rounded,
+                                  color: AppColors.danger, size: 36),
+                              const SizedBox(height: 10),
                               Text(
-                                'Meal History',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.5,
-                                ),
-                              ),
-                              SizedBox(height: 6),
-                              Text(
-                                'Delete a past meal to make its dishes eligible for reroll again',
-                                style: TextStyle(
-                                  color: _periwinkleMuted,
-                                  fontSize: 13,
-                                  height: 1.35,
-                                ),
+                                'Error loading history: $err',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: _periwinkleMuted),
                               ),
                             ],
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
@@ -206,49 +120,78 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
   }
 
+  Widget _buildTopBar() {
+    return Row(
+      children: [
+        SmoothTapScale(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              if (Navigator.of(context).canPop()) {
+                Navigator.of(context).pop();
+              } else {
+                ref.read(navIndexProvider.notifier).state = 0;
+              }
+            },
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: _cardNavy.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _borderIndigo, width: 1.2),
+              ),
+              child: const Icon(
+                Icons.arrow_back_rounded,
+                size: 20,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+        const Expanded(
+          child: Center(
+            child: Text(
+              'Meal History',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 44),
+      ],
+    );
+  }
+
   Widget _buildFilterChip(PlanTier? tier, String label) {
     final isSelected = _selectedTier == tier;
-    final IconData? icon = switch (tier) {
-      PlanTier.fastFood => Icons.lunch_dining_rounded,
-      PlanTier.standard => Icons.restaurant_rounded,
-      PlanTier.premium => Icons.workspace_premium_outlined,
-      null => null,
-    };
 
     return SmoothTapScale(
       child: InkWell(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(10),
         onTap: () => setState(() => _selectedTier = tier),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? _navy : Colors.white,
-            borderRadius: BorderRadius.circular(999),
+            color: isSelected ? _indigo : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isSelected ? _navy : _fieldBorder,
+              color: isSelected ? _indigo : _borderIndigo,
+              width: 1.1,
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(
-                  icon,
-                  size: 15,
-                  color: isSelected ? Colors.white : _mutedText,
-                ),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                label,
-                style: TextStyle(
-                  color: isSelected ? Colors.white : _navy,
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ],
+          child: Text(
+            label,
+            style: TextStyle(
+              color: isSelected ? Colors.white : const Color(0xFFD0D5F0),
+              fontSize: 12.5,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            ),
           ),
         ),
       ),
@@ -264,43 +207,43 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         child: Padding(
           padding: const EdgeInsets.only(bottom: 112),
           child: Container(
-            padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: _fieldBorder),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF4F5FA),
-                  borderRadius: BorderRadius.circular(14),
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: _cardNavy,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: _borderIndigo, width: 1.1),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: _innerNavy,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(Icons.history_rounded,
+                      color: _periwinkle, size: 28),
                 ),
-                child: const Icon(Icons.history_rounded,
-                    color: _mutedText, size: 28),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'No meal history yet',
-                style: TextStyle(
-                  color: _navy,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
+                const SizedBox(height: 14),
+                const Text(
+                  'No meal history yet',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Locked-in meal plans will appear here.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _mutedText, fontSize: 13),
-              ),
-            ],
+                const SizedBox(height: 6),
+                const Text(
+                  'Locked-in meal plans will appear here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: _periwinkleMuted, fontSize: 13),
+                ),
+              ],
+            ),
           ),
-        ),
         ),
       );
     }
@@ -320,14 +263,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     BuildContext context,
     MealPlan plan,
   ) {
-    final accent = plan.tier.accent;
     final formattedDate = _formatDate(plan.date);
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _navy,
-        borderRadius: BorderRadius.circular(20),
+        color: _cardNavy,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _borderIndigo, width: 1.1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,10 +281,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: _iconTileBg,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(plan.tier.icon, color: _navy, size: 22),
+                child: Icon(plan.tier.icon, color: Colors.white, size: 22),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -350,7 +293,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   children: [
                     Wrap(
                       spacing: 8,
-                      runSpacing: 4,
+                      runSpacing: 2,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
@@ -361,20 +304,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: _pillNavy,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            formattedDate,
-                            style: const TextStyle(
-                              color: Color(0xFFB6BCD9),
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                            ),
+                        Text(
+                          formattedDate,
+                          style: const TextStyle(
+                            color: _periwinkle,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
@@ -384,7 +319,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       'Planned by ${_titleCase(plan.chefName)}',
                       style: const TextStyle(
                         color: _periwinkleMuted,
-                        fontSize: 12.5,
+                        fontSize: 12,
                       ),
                     ),
                   ],
@@ -394,19 +329,19 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 message: 'Delete to allow reroll',
                 child: SmoothTapScale(
                   child: InkWell(
-                    customBorder: const CircleBorder(),
+                    borderRadius: BorderRadius.circular(10),
                     onTap: () => _confirmDelete(context, plan),
                     child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        color: _deleteRed,
-                        shape: BoxShape.circle,
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: _innerNavy,
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(
                         Icons.delete_outline_rounded,
                         color: Colors.white,
-                        size: 20,
+                        size: 19,
                       ),
                     ),
                   ),
@@ -423,9 +358,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             ),
             child: Column(
               children: [
-                _dishRow('Main', plan.mainDish, accent),
+                _dishRow('Main', plan.mainDish),
                 const SizedBox(height: 8),
-                _dishRow('Side', plan.sideDishDisplay, accent),
+                _dishRow('Side', plan.sideDishDisplay),
               ],
             ),
           ),
@@ -434,17 +369,20 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
   }
 
-  Widget _dishRow(String label, String value, Color accent) {
+  Widget _dishRow(String label, String value) {
     return Row(
       children: [
         Container(
           width: 6,
           height: 6,
-          decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+          decoration: const BoxDecoration(
+            color: _periwinkle,
+            shape: BoxShape.circle,
+          ),
         ),
         const SizedBox(width: 10),
         SizedBox(
-          width: 42,
+          width: 44,
           child: Text(
             label,
             style: const TextStyle(
@@ -461,7 +399,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             style: const TextStyle(
               color: Colors.white,
               fontSize: 13.5,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
@@ -476,14 +414,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: Colors.white,
+        backgroundColor: _cardNavy,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: _borderIndigo.withValues(alpha: 0.55),
+            width: 1,
+          ),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 380),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -491,56 +433,71 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 const Text(
                   'Delete from history?',
                   style: TextStyle(
-                    color: _navy,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 19,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 18,
                   ),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  'Deleting "${_titleCase(plan.mainDish)}" & "${_titleCase(plan.sideDishDisplay)}" (${_formatDate(plan.date)}) will release these dishes back into the reroll pool.',
-                  style: const TextStyle(
-                    color: _mutedText,
-                    fontSize: 14,
-                    height: 1.45,
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _bgNavy.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _borderIndigo.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Text(
+                    'Deleting "${_titleCase(plan.mainDish)}" & "${_titleCase(plan.sideDishDisplay)}" (${_formatDate(plan.date)}) will release these dishes back into the reroll pool',
+                    style: const TextStyle(
+                      color: _periwinkleMuted,
+                      fontSize: 12.5,
+                      height: 1.45,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Expanded(
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          foregroundColor: _mutedText,
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
-                            side: const BorderSide(color: _fieldBorder),
-                          ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
                         ),
-                        onPressed: () => Navigator.of(ctx).pop(false),
-                        child: const Text(
-                          'Cancel',
-                          style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      child: const Text(
+                        'Cancel',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _deleteRed,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
-                          ),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _indigo,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
                         ),
-                        onPressed: () => Navigator.of(ctx).pop(true),
-                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                        label: const Text(
-                          'Delete',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                      label: const Text(
+                        'Delete',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -566,7 +523,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           sideDish: plan.sideDish,
         );
 
-    // Refresh lockout & eligible dish providers so deleted meals can be rerolled immediately
     ref.invalidate(recentWinnersProvider);
     ref.invalidate(recentWinningVariationsProvider);
     ref.invalidate(eligibleDishesForTierProvider);

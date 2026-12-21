@@ -11,6 +11,7 @@ import 'history_screen.dart';
 import 'menu_management_screen.dart';
 import 'profile_screen.dart';
 import 'tier_selection_screen.dart';
+import 'voting_screen.dart';
 
 /// Currently selected bottom-nav tab (0 = Home, 1 = Search/Catalog, 3 = History, 4 = Profile).
 final navIndexProvider = StateProvider<int>((ref) => 0);
@@ -94,18 +95,20 @@ class _MainShellState extends ConsumerState<MainShell> {
         fit: StackFit.expand,
         children: List<Widget>.generate(pages.length, (i) {
           final isActive = i == stackIndex;
+          // The calendar is an overlay: Home stays visible (blurred) behind it.
+          final isVisible = isActive || (i == 0 && stackIndex == 4);
           return IgnorePointer(
             ignoring: !isActive,
             child: AnimatedOpacity(
-              opacity: isActive ? 1.0 : 0.0,
+              opacity: isVisible ? 1.0 : 0.0,
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
               child: AnimatedScale(
-                scale: isActive ? 1.0 : 0.985,
+                scale: isVisible ? 1.0 : 0.985,
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 child: TickerMode(
-                  enabled: isActive,
+                  enabled: isVisible,
                   child: pages[i],
                 ),
               ),
@@ -121,8 +124,16 @@ class _MainShellState extends ConsumerState<MainShell> {
                 if (i == 0 || i == 1 || i == 3 || i == 4 || i == 5) {
                   ref.read(navIndexProvider.notifier).state = i;
                 } else if (i == 2) {
-                  ref.read(navIndexProvider.notifier).state = 1;
-                  ref.read(addDishTriggerProvider.notifier).state++;
+                  final tier = ref.read(selectedTierProvider);
+                  Navigator.of(context)
+                      .push(
+                    MaterialPageRoute(
+                      builder: (_) => VotingScreen(initialTier: tier),
+                    ),
+                  )
+                      .then((_) {
+                    ref.invalidate(todayAllMealPlansProvider);
+                  });
                 }
               },
             ),

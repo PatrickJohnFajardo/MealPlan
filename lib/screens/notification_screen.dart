@@ -103,15 +103,15 @@ class NotificationScreen extends ConsumerWidget {
                       // Circular outlined back button
                       InkWell(
                         onTap: () => Navigator.of(context).pop(),
-                        customBorder: const CircleBorder(),
+                        borderRadius: BorderRadius.circular(12),
                         child: Container(
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
                             color: _navy,
-                            shape: BoxShape.circle,
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: _navyBorder,
+                              color: _indigoCircle,
                               width: 1.2,
                             ),
                           ),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../models/plan_tier.dart';
 
 /// Design tokens for the modern SaaS look.
@@ -121,6 +120,7 @@ class AppTheme {
     final base = ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: 'Quicksand',
       scaffoldBackgroundColor: AppColors.background,
       canvasColor: AppColors.background,
       dialogTheme: DialogThemeData(
@@ -139,7 +139,7 @@ class AppTheme {
     );
 
     return base.copyWith(
-      textTheme: GoogleFonts.interTextTheme(base.textTheme).apply(
+      textTheme: base.textTheme.apply(
         bodyColor: AppColors.textPrimary,
         displayColor: AppColors.textPrimary,
       ),
@@ -149,7 +149,8 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
-        titleTextStyle: GoogleFonts.inter(
+        titleTextStyle: const TextStyle(
+          fontFamily: 'Quicksand',
           color: AppColors.textPrimary,
           fontSize: 16,
           fontWeight: FontWeight.w700,

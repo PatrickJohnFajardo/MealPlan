@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'smooth_motion.dart';
 
 /// Floating 5-icon pill bottom navigation bar:
@@ -14,8 +15,8 @@ class AppBottomNav extends StatelessWidget {
   });
 
   static const _navy = Color(0xFF181A33);
-  static const _periwinkle = Color(0xFF7C8BFF);
-  static const _iconInactive = Color(0xFF8C96D6);
+  static const _indigo = Color(0xFF3F33C4);
+  static const _iconInactive = Color(0xFFC3C9FF);
 
   @override
   Widget build(BuildContext context) {
@@ -42,13 +43,12 @@ class AppBottomNav extends StatelessWidget {
                 ],
               ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   _navItem(0, Icons.home_outlined, 'Home'),
                   _navItem(5, Icons.calendar_today_outlined, 'Calendar'),
-                  _navItem(2, Icons.add_circle_outline_rounded, 'Add Dish'),
-                  _navItem(1, Icons.room_service_outlined, 'Dishes'),
-                  _navItem(3, Icons.history_rounded, 'History'),
+                  _navItem(2, Icons.add_circle_outline_rounded, 'Plan Meal'),
+                  _navItem(1, LucideIcons.utensilsCrossed, 'Dishes'),
                 ],
               ),
             ),
@@ -85,7 +85,7 @@ class AppBottomNav extends StatelessWidget {
                       width: 48,
                       height: 48,
                       decoration: const BoxDecoration(
-                        color: _periwinkle,
+                        color: _indigo,
                         shape: BoxShape.circle,
                       ),
                     ),

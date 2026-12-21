@@ -1,5 +1,7 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../widgets/smooth_motion.dart';
 
@@ -18,7 +20,6 @@ class CalendarScreen extends ConsumerStatefulWidget {
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   static const _navy = Color(0xFF181A33);
-  static const _navyBorder = Color(0xFF4A5399);
   static const _fullTimeColor = Color(0xFF463FD6);
   static const _halfDayColor = Color(0xFF7C8BFF);
   static const _mutedGrey = Color(0xFF8E92A4);
@@ -81,27 +82,22 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
     return Scaffold(
-      backgroundColor: _navy,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF14162B),
-              Color(0xFF282D4A),
-              Color(0xFF343A59),
-              Color(0xFF252945),
-            ],
-            stops: [0.0, 0.32, 0.68, 1.0],
-          ),
-        ),
+      backgroundColor: Colors.transparent,
+      body: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: Container(
+          color: _navy.withValues(alpha: 0.82),
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 112),
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  MediaQuery.sizeOf(context).height * 0.16,
+                  24,
+                  112,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -115,28 +111,30 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         color: _navy.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
-                          color: _navyBorder,
+                          color: _fullTimeColor,
                           width: 1.2,
                         ),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.touch_app_outlined,
                             color: _halfDayColor,
                             size: 16,
                           ),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Flexible(
-                            child: Text(
-                              'Tap the date to change Full Time or Half Day',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Tap the date to change Full Time or Half Day',
+                                style: GoogleFonts.robotoMono(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
                           ),
@@ -353,6 +351,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -363,15 +362,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return SmoothTapScale(
       child: Material(
         color: _adjacentBg,
-        shape: const CircleBorder(),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          customBorder: const CircleBorder(),
+          borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Container(
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: Colors.grey.withValues(alpha: 0.28),
                 width: 1,
