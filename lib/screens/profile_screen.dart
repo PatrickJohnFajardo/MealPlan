@@ -2,6 +2,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/chef_account.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
@@ -9,8 +11,10 @@ import '../services/time_in_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/smooth_motion.dart';
 import '../widgets/vote_button.dart';
+import 'calendar_screen.dart';
 import 'chef_login_screen.dart';
 import 'clock_in_screen.dart';
+import 'history_screen.dart';
 import 'main_shell.dart';
 
 /// Profile tab: shows the signed-in chef, admin chef management, and the log out action.
@@ -24,15 +28,14 @@ class ProfileScreen extends ConsumerWidget {
   static const _periwinkle = Color(0xFF7C8BFF);
   static const _periwinkleMuted = Color(0xFF8E95B8);
   static const _indigo = Color(0xFF463FD6);
+  static const _sectionText = Color(0xFFB4BAE8);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chef = ref.watch(activeChefProvider);
-    final viewMode = ref.watch(effectiveViewModeProvider);
     final notificationsEnabled = ref.watch(notificationsEnabledProvider);
-    final isAdmin =
-        chef != null && (chef.isAdmin || chef.role == 'admin' || chef.id == 'chef_1');
-    final canSwitchMode = viewMode == AppViewMode.user && chef != null && chef.isChefOrAdmin;
+    // TODO: Enforce admin restriction server-side in firestore.rules (currently enforced in app UI only).
+    final isAdmin = chef != null && (chef.isAdmin || chef.id == 'chef_1');
     final name = chef == null ? 'Chef' : _titleCase(chef.name);
     final initials = name
         .split(' ')
@@ -41,6 +44,14 @@ class ProfileScreen extends ConsumerWidget {
         .take(2)
         .join()
         .toUpperCase();
+
+    final todayShift = ref.watch(calendarShiftsProvider)[
+        DateFormat('yyyy-MM-dd').format(DateTime.now())];
+    final status = switch (todayShift) {
+      CalendarShift.fullTime => 'Full Time · Active',
+      CalendarShift.halfDay => 'Half Day · Active',
+      _ => 'Active',
+    };
 
     return Scaffold(
       backgroundColor: _navy,
@@ -64,7 +75,7 @@ class ProfileScreen extends ConsumerWidget {
                     children: [
                       SmoothTapScale(
                         child: InkWell(
-                          customBorder: const CircleBorder(),
+                          borderRadius: BorderRadius.circular(12),
                           onTap: () =>
                               ref.read(navIndexProvider.notifier).state = 0,
                           child: Container(
@@ -72,9 +83,9 @@ class ProfileScreen extends ConsumerWidget {
                             height: 44,
                             decoration: BoxDecoration(
                               color: _navy,
-                              shape: BoxShape.circle,
+                              borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: _navyBorder,
+                                color: _indigo,
                                 width: 1.2,
                               ),
                             ),
@@ -128,7 +139,7 @@ class ProfileScreen extends ConsumerWidget {
                           child: Text(
                             initials,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: _navy,
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
                             ),
@@ -145,138 +156,32 @@ class ProfileScreen extends ConsumerWidget {
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 16,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              if (chef != null) ...[
-                                const SizedBox(height: 4),
-                                AppBadge(
-                                  label: chef.roleDisplayLabel,
-                                  color: chef.isChefOrAdmin
-                                      ? _periwinkle
-                                      : AppColors.success,
-                                  icon: chef.isChefOrAdmin
-                                      ? Icons.restaurant_rounded
-                                      : Icons.how_to_vote_rounded,
+                              const SizedBox(height: 1),
+                              Text(
+                                status,
+                                style: const TextStyle(
+                                  color: _sectionText,
+                                  fontSize: 12,
                                 ),
-                              ],
+                              ),
                             ],
                           ),
                         ),
+                        const SizedBox(width: 10),
+                        const _DishFamilyDropdown(),
                       ],
                     ),
                   ),
 
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
 
-                  if (canSwitchMode) ...[
-                    const Text(
-                      'App Mode',
-                      style: TextStyle(
-                        color: Color(0xFFD4D7E8),
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: _cardNavy,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => ref
-                                  .read(activeViewModeProvider.notifier)
-                                  .state = AppViewMode.chef,
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                padding: const EdgeInsets.symmetric(vertical: 11),
-                                decoration: BoxDecoration(
-                                  color: viewMode == AppViewMode.chef
-                                      ? _indigo
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.restaurant_rounded,
-                                      size: 16,
-                                      color: viewMode == AppViewMode.chef
-                                          ? Colors.white
-                                          : _periwinkleMuted,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Chef Mode',
-                                      style: TextStyle(
-                                        color: viewMode == AppViewMode.chef
-                                            ? Colors.white
-                                            : _periwinkleMuted,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => ref
-                                  .read(activeViewModeProvider.notifier)
-                                  .state = AppViewMode.user,
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                padding: const EdgeInsets.symmetric(vertical: 11),
-                                decoration: BoxDecoration(
-                                  color: viewMode == AppViewMode.user
-                                      ? _indigo
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.how_to_vote_rounded,
-                                      size: 16,
-                                      color: viewMode == AppViewMode.user
-                                          ? Colors.white
-                                          : _periwinkleMuted,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'User Mode',
-                                      style: TextStyle(
-                                        color: viewMode == AppViewMode.user
-                                            ? Colors.white
-                                            : _periwinkleMuted,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                  ],
-
-                  Text(
-                    canSwitchMode ? 'Attendance & Alerts' : 'Alerts',
-                    style: const TextStyle(
-                      color: Color(0xFFD4D7E8),
+                  const Text(
+                    'Attendance & Alerts',
+                    style: TextStyle(
+                      color: _sectionText,
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -293,7 +198,7 @@ class ProfileScreen extends ConsumerWidget {
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
-                        if (chef != null && chef.isKitchenStaff) ...[
+                        if (chef != null) ...[
                           _TimeInCard(chefId: chef.id, chefName: name),
                           Divider(
                             color: _navy.withValues(alpha: 0.75),
@@ -318,7 +223,7 @@ class ProfileScreen extends ConsumerWidget {
                                   width: 42,
                                   height: 42,
                                   decoration: BoxDecoration(
-                                    color: _indigo,
+                                    border: Border.all(color: _indigo),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Icon(
@@ -374,6 +279,89 @@ class ProfileScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
+
+                  if (chef != null) ...[
+                    const SizedBox(height: 22),
+                    const Text(
+                      'Activity & History',
+                      style: TextStyle(
+                        color: _sectionText,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _ActivitySection(chef: chef),
+                    const SizedBox(height: 12),
+                    SmoothTapScale(
+                      child: Material(
+                        color: _cardNavy,
+                        borderRadius: BorderRadius.circular(20),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const HistoryScreen(),
+                              ),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 16,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: _indigo.withValues(alpha: 0.25),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.history_rounded,
+                                    color: _periwinkle,
+                                    size: 21,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Meal History',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      SizedBox(height: 2),
+                                      Text(
+                                        'View or delete past locked-in meals',
+                                        style: TextStyle(
+                                          color: _periwinkleMuted,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: _periwinkleMuted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
 
                   if (isAdmin) ...[
                     const SizedBox(height: 14),
@@ -447,7 +435,7 @@ class ProfileScreen extends ConsumerWidget {
                   // Bottom Log out button
                   SmoothTapScale(
                     child: Material(
-                      color: _cardNavy,
+                      color: _navy,
                       borderRadius: BorderRadius.circular(18),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
@@ -475,14 +463,14 @@ class ProfileScreen extends ConsumerWidget {
                             children: [
                               Icon(
                                 Icons.logout_rounded,
-                                color: _periwinkle,
+                                color: Colors.white,
                                 size: 20,
                               ),
                               SizedBox(width: 10),
                               Text(
                                 'Log out',
                                 style: TextStyle(
-                                  color: _periwinkle,
+                                  color: Colors.white,
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -1136,15 +1124,14 @@ class _TimeInCardState extends State<_TimeInCard> {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: (timedIn ? const Color(0xFF10B981) : Colors.red)
-                      .withValues(alpha: 0.16),
+                  border: Border.all(color: const Color(0xFF463FD6)),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   timedIn
                       ? Icons.check_circle_outline_rounded
-                      : Icons.cancel_outlined,
-                  color: timedIn ? const Color(0xFF22C55E) : Colors.redAccent,
+                      : Icons.schedule_rounded,
+                  color: Colors.white,
                   size: 22,
                 ),
               ),
@@ -1202,6 +1189,228 @@ class _TimeInCardState extends State<_TimeInCard> {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DishFamilyDropdown extends StatefulWidget {
+  const _DishFamilyDropdown();
+
+  @override
+  State<_DishFamilyDropdown> createState() => _DishFamilyDropdownState();
+}
+
+class _DishFamilyDropdownState extends State<_DishFamilyDropdown> {
+  String _selected = 'Dish Family';
+  static const _options = ['Dish Family', 'Fast Food', 'Standard', 'Premium'];
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      color: const Color(0xFF222546),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Color(0xFF4A5399), width: 1),
+      ),
+      onSelected: (value) => setState(() => _selected = value),
+      itemBuilder: (_) => [
+        for (final opt in _options)
+          PopupMenuItem<String>(
+            value: opt,
+            child: Text(
+              opt,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF181A33),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFF3A3F73)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _selected,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: Color(0xFF7C8BFF),
+              size: 18,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Meal & Shift History" row plus this month's two stat tiles.
+class _ActivitySection extends ConsumerWidget {
+  final ChefAccount chef;
+
+  const _ActivitySection({required this.chef});
+
+  /// Dates (yyyy-MM-dd) this chef has timed in on this device.
+  Future<List<String>> _timeInDates() async {
+    final prefs = await SharedPreferences.getInstance();
+    final prefix = 'time_in_${chef.id}_';
+    return prefs
+        .getKeys()
+        .where((k) => k.startsWith(prefix))
+        .map((k) => k.substring(prefix.length))
+        .toList();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plans = (ref.watch(mealPlanHistoryProvider).valueOrNull ?? const [])
+        .where((p) => p.chefName.toLowerCase() == chef.name.toLowerCase())
+        .toList();
+    final month = DateFormat('yyyy-MM').format(DateTime.now());
+
+    return ValueListenableBuilder<String?>(
+      // Rebuild after a new time-in.
+      valueListenable: TimeInService.todayTimeInNotifier,
+      builder: (context, _, __) => FutureBuilder<List<String>>(
+        future: _timeInDates(),
+        builder: (context, snapshot) {
+          final dates = snapshot.data ?? const <String>[];
+          final mealsThisMonth =
+              plans.where((p) => p.date.startsWith(month)).length;
+          final daysThisMonth =
+              dates.where((d) => d.startsWith(month)).length;
+
+          return Column(
+            children: [
+              Material(
+                color: ProfileScreen._cardNavy,
+                borderRadius: BorderRadius.circular(20),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => ref.read(navIndexProvider.notifier).state = 3,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 14),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            border: Border.all(color: ProfileScreen._indigo),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.history_rounded,
+                              color: Colors.white, size: 21),
+                        ),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Meal & Shift History',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Past cooked meals & attendance logs',
+                                style: TextStyle(
+                                  color: ProfileScreen._periwinkleMuted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: ProfileScreen._pillNavy,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${plans.length + dates.length} logs',
+                            style: const TextStyle(
+                              color: ProfileScreen._sectionText,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded,
+                            color: Colors.white),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  _statTile('$mealsThisMonth', 'Meals cooked this month'),
+                  const SizedBox(width: 10),
+                  _statTile('$daysThisMonth', 'Days clocked in'),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _statTile(String value, String label) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: ProfileScreen._cardNavy,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: ProfileScreen._periwinkleMuted,
+                fontSize: 11.5,
+              ),
+            ),
+          ],
         ),
       ),
     );

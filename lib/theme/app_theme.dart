@@ -1,41 +1,26 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../models/plan_tier.dart';
 
-/// Design tokens for the CHOMP brand palette.
+/// Design tokens for the modern SaaS look.
 class AppColors {
   AppColors._();
 
-  // Brand flame palette (exact Figma hex codes)
-  static const topFlame = Color(0xFF7D97FF);
-  static const midFlame = Color(0xFF5156E2);
-  static const baseFlame = Color(0xFF3F33C4);
-  static const tongue = Color(0xFF7085E0);
-  static const deepNavy = Color(0xFF161933);
+  // Surfaces (dark, matching the login screen)
+  static const background = Color(0xFF070607);
+  static const surface = Color(0xFF131215);
+  static const surfaceMuted = Color(0xFF1A181D);
+  static const border = Color(0xFF262429);
 
-  // Surfaces (deep CHOMP navy body + white hero & floating nav)
-  static const background = deepNavy;
-  static const surface = Color(0xFF1B1F3F);
-  static const surfaceMuted = Color(0xFF232852);
-  static const border = Color(0x527D97FF);
-
-  // White hero / light surface tokens (Figma top card & bottom nav pill)
-  static const heroSurface = Color(0xFFFFFFFF);
-  static const heroTextPrimary = deepNavy;
-  static const heroTextSecondary = Color(0xFF5B6182);
-  static const heroBorder = Color(0x807D97FF);
-
-  // Text on dark surfaces
+  // Text
   static const textPrimary = Colors.white;
-  static const textSecondary = Color(0xCCFFFFFF);
-  static const textMuted = Color(0xFF8C9EFF);
+  static const textSecondary = Color(0xB3FFFFFF);
+  static const textMuted = Color(0x73FFFFFF);
 
-  // Primary aliases (kept for compatibility across existing screens)
-  static const primary = midFlame;
-  static const primaryLight = topFlame;
-  static const primaryDark = baseFlame;
-  static const violet = topFlame;
-  static const primarySoft = Color(0xFF222754);
+  // Brand (fiery orange)
+  static const primary = Color(0xFFFF7A00);
+  static const primaryDark = Color(0xFFE65100);
+  static const violet = Color(0xFFFF9100);
+  static const primarySoft = Color(0xFF2A1A0C);
 
   // Status
   static const success = Color(0xFF10B981);
@@ -43,21 +28,22 @@ class AppColors {
   static const danger = Color(0xFFEF4444);
   static const dangerSoft = Color(0xFF2E1517);
   static const warning = Color(0xFFF59E0B);
+
+  // Chomp Flame Brand Tokens (used by ChompBrand widgets)
+  static const deepNavy = Color(0xFF181A36);
+  static const topFlame = Color(0xFF93B7FF);
+  static const midFlame = Color(0xFF6B76FF);
+  static const baseFlame = Color(0xFF4935E8);
+  static const tongue = Color(0xFF7B88FF);
 }
 
 class AppGradients {
   AppGradients._();
 
   static const primary = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [AppColors.topFlame, AppColors.midFlame, AppColors.baseFlame],
-  );
-
-  static const flameHorizontal = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [AppColors.topFlame, AppColors.midFlame, AppColors.baseFlame],
+    colors: [AppColors.primary, AppColors.violet],
   );
 
   static const success = LinearGradient(
@@ -108,11 +94,11 @@ extension PlanTierStyle on PlanTier {
   Color get accent {
     switch (this) {
       case PlanTier.fastFood:
-        return AppColors.topFlame;
+        return const Color(0xFFF97316);
       case PlanTier.standard:
-        return AppColors.topFlame;
+        return const Color(0xFF0EA5E9);
       case PlanTier.premium:
-        return AppColors.topFlame;
+        return const Color(0xFF8B5CF6);
     }
   }
 
@@ -141,13 +127,14 @@ class AppTheme {
     final base = ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: 'Quicksand',
       scaffoldBackgroundColor: AppColors.background,
       canvasColor: AppColors.background,
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.surface,
+        backgroundColor: const Color(0xFF18161A),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppColors.border),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
         ),
       ),
       colorScheme: ColorScheme.fromSeed(
@@ -159,7 +146,7 @@ class AppTheme {
     );
 
     return base.copyWith(
-      textTheme: GoogleFonts.interTextTheme(base.textTheme).apply(
+      textTheme: base.textTheme.apply(
         bodyColor: AppColors.textPrimary,
         displayColor: AppColors.textPrimary,
       ),
@@ -169,7 +156,8 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
-        titleTextStyle: GoogleFonts.inter(
+        titleTextStyle: const TextStyle(
+          fontFamily: 'Quicksand',
           color: AppColors.textPrimary,
           fontSize: 16,
           fontWeight: FontWeight.w700,
@@ -274,7 +262,7 @@ class AppBadge extends StatelessWidget {
   }
 }
 
-/// Deep CHOMP navy background with a soft indigo ambient top glow.
+/// Soft decorative background with blurred brand blobs.
 class AppBackground extends StatelessWidget {
   final Widget child;
   const AppBackground({super.key, required this.child});
@@ -288,19 +276,21 @@ class AppBackground extends StatelessWidget {
           top: 0,
           left: 0,
           right: 0,
-          height: 300,
+          height: 380,
           child: IgnorePointer(
             child: Container(
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    AppColors.baseFlame.withValues(alpha: 0.28),
-                    AppColors.midFlame.withValues(alpha: 0.10),
-                    AppColors.background,
+                    Color(0xFFE65100),
+                    Color(0xFFBF360C),
+                    Color(0xFF4E1D06),
+                    Color(0xFF150A03),
+                    Color(0xFF070607),
                   ],
-                  stops: const [0.0, 0.45, 1.0],
+                  stops: [0.0, 0.22, 0.50, 0.78, 1.0],
                 ),
               ),
             ),

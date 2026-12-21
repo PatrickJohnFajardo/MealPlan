@@ -37,3 +37,8 @@ flutter:
   assets:
     - assets/animations/
     - assets/images/
+
+  fonts:
+    - family: Quicksand
+      fonts:
+        - asset: assets/fonts/Quicksand.ttf

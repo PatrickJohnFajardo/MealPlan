@@ -13,6 +13,7 @@ class NotificationScreen extends ConsumerWidget {
   static const _cardNavy = Color(0xFF212445);
   static const _cardUnread = Color(0xFF272B52);
   static const _navyBorder = Color(0xFF4A5399);
+  static const _indigoCircle = Color(0xFF463FD6);
   static const _periwinkle = Color(0xFF7C8BFF);
   static const _periwinkleMuted = Color(0xFF8E95B8);
 
@@ -102,15 +103,15 @@ class NotificationScreen extends ConsumerWidget {
                       // Circular outlined back button
                       InkWell(
                         onTap: () => Navigator.of(context).pop(),
-                        customBorder: const CircleBorder(),
+                        borderRadius: BorderRadius.circular(12),
                         child: Container(
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
                             color: _navy,
-                            shape: BoxShape.circle,
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: _navyBorder,
+                              color: _indigoCircle,
                               width: 1.2,
                             ),
                           ),

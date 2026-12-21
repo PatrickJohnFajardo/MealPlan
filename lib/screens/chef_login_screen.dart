@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/chef_account.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
-import '../widgets/login_flame_hero.dart';
 import '../widgets/smooth_motion.dart';
 import 'clock_in_screen.dart';
 
@@ -20,9 +20,8 @@ class ChefLoginScreen extends ConsumerStatefulWidget {
 
 class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
   static const _navy = Color(0xFF181A33);
-  static const _periwinkle = Color(0xFF7C8BFF);
-  static const _mutedText = Color(0xFF7A7F9A);
-  static const _subtleBg = Color(0xFFF4F5FA);
+  static const _indigo = Color(0xFF463FD6);
+  static const _mutedText = Color(0xFFB4BAE8);
 
   bool _isSigningIn = false;
   String? _errorMessage;
@@ -118,42 +117,19 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
         : (user.email?.split('@').first ?? 'Chef');
 
     final firestore = ref.read(firestoreServiceProvider);
-    final ChefAccount? existing = await firestore.getChefById(user.uid);
+    ChefAccount? existing = await firestore.getChefById(user.uid);
 
-    // Enforce two-app separation: MealPlan is strictly for Kitchen Staff
-    // (admin | chef | helper). Block voter accounts cleanly.
-    if (existing != null && !existing.isKitchenStaff) {
-      await FirebaseAuth.instance.signOut();
-      if (mounted) {
-        setState(() {
-          _isSigningIn = false;
-          _errorMessage =
-              'This account is registered as a User (Voter). Please use the CHOMP User App.';
-        });
-      }
-      return;
-    }
+    final chef = existing ??
+        ChefAccount(
+          id: user.uid,
+          name: displayName,
+          phone: user.phoneNumber ?? '',
+          pin: '',
+          isAdmin: false,
+          isActive: true,
+        );
 
-    late final ChefAccount account;
-    if (existing != null) {
-      account = existing.copyWith(firebaseUid: user.uid);
-    } else {
-      account = ChefAccount(
-        id: user.uid,
-        name: displayName,
-        phone: user.phoneNumber ?? '',
-        pin: '',
-        isAdmin: false,
-        isActive: true,
-        role: 'chef',
-        firebaseUid: user.uid,
-      );
-      try {
-        await firestore.saveChef(account);
-      } catch (_) {}
-    }
-
-    final inactiveError = account.validateLoginEligibility();
+    final inactiveError = chef.validateLoginEligibility();
     if (inactiveError != null) {
       await FirebaseAuth.instance.signOut();
       if (mounted) {
@@ -171,471 +147,330 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
     ref.invalidate(todayAllMealPlansProvider);
     ref.invalidate(mealPlanHistoryProvider);
     ref.invalidate(notificationsStreamProvider);
-    ref.read(activeViewModeProvider.notifier).state = AppViewMode.chef;
     ref.read(clockInCompletedProvider.notifier).state = false;
-    ref.read(activeChefProvider.notifier).state = account;
-  }
-
-  Future<void> _showPhoneAuthSheet() async {
-    final phoneCtrl = TextEditingController();
-    final pinCtrl = TextEditingController();
-    bool busy = false;
-    String? modalError;
-
-    InputDecoration lightField(String hint, {String? prefixText}) =>
-        InputDecoration(
-          hintText: hint,
-          prefixText: prefixText,
-          prefixStyle: const TextStyle(
-            color: _navy,
-            fontWeight: FontWeight.w700,
-            fontSize: 14.5,
-          ),
-          hintStyle: const TextStyle(color: _mutedText, fontSize: 14),
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFDCE0EE)),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFDCE0EE)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: _navy, width: 1.5),
-          ),
-        );
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
-          return Container(
-            padding: EdgeInsets.fromLTRB(22, 14, 22, 24 + bottomInset),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-            ),
-            child: SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 44,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDCE0EE),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Kitchen Staff Phone Login',
-                      style: TextStyle(
-                        color: _navy,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Sign in with your registered Admin, Chef, or Helper PIN.',
-                      style: TextStyle(color: _mutedText, fontSize: 13),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Mobile Number',
-                      style: TextStyle(
-                        color: _navy,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: phoneCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        PhilippinePhoneFormatter(),
-                      ],
-                      style: const TextStyle(color: _navy),
-                      decoration:
-                          lightField('9XX XXX XXXX', prefixText: '+63 '),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      '4-Digit PIN',
-                      style: TextStyle(
-                        color: _navy,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: pinCtrl,
-                      obscureText: true,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(4),
-                      ],
-                      style: const TextStyle(color: _navy),
-                      decoration: lightField('Enter 4-digit PIN'),
-                    ),
-                    if (modalError != null) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        modalError!,
-                        style: const TextStyle(
-                          color: Color(0xFFEF4444),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 18),
-                    SizedBox(
-                      height: 52,
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _navy,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                setModalState(() {
-                                  busy = true;
-                                  modalError = null;
-                                });
-                                try {
-                                  final firestore =
-                                      ref.read(firestoreServiceProvider);
-                                  final uid = ref
-                                          .read(authServiceProvider)
-                                          .currentUid ??
-                                      '';
-                                  final found = await firestore
-                                      .getChefByPhone(phoneCtrl.text.trim());
-                                  if (found == null) {
-                                    throw StateError(
-                                      'Staff account not found for this mobile number.',
-                                    );
-                                  }
-                                  if (!found.isKitchenStaff) {
-                                    throw StateError(
-                                      'Only Chef, Admin, or Helper accounts can sign in here. Voters should use the CHOMP User App.',
-                                    );
-                                  }
-                                  final err = found.validateLoginEligibility();
-                                  if (err != null) {
-                                    throw StateError(err);
-                                  }
-                                  if (found.pin != pinCtrl.text.trim()) {
-                                    throw StateError('Incorrect 4-digit PIN.');
-                                  }
-                                  if (uid.isNotEmpty) {
-                                    await firestore.linkFirebaseUid(
-                                      found.id,
-                                      uid,
-                                    );
-                                  }
-
-                                  if (!ctx.mounted) return;
-                                  Navigator.of(ctx).pop();
-                                  if (!mounted) return;
-                                  ref
-                                      .read(activeViewModeProvider.notifier)
-                                      .state = AppViewMode.chef;
-                                  ref
-                                      .read(clockInCompletedProvider.notifier)
-                                      .state = false;
-                                  ref.read(activeChefProvider.notifier).state =
-                                      found;
-                                } on ArgumentError catch (e) {
-                                  setModalState(() {
-                                    busy = false;
-                                    modalError = e.message?.toString() ??
-                                        'Please check your details.';
-                                  });
-                                } on StateError catch (e) {
-                                  setModalState(() {
-                                    busy = false;
-                                    modalError = e.message;
-                                  });
-                                } catch (e) {
-                                  setModalState(() {
-                                    busy = false;
-                                    modalError = 'Error: $e';
-                                  });
-                                }
-                              },
-                        child: busy
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text(
-                                'Log In as Kitchen Staff',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
+    ref.read(activeChefProvider.notifier).state = chef;
   }
 
   @override
   Widget build(BuildContext context) {
+    final heroHeight =
+        (MediaQuery.sizeOf(context).height * 0.53).clamp(300.0, 500.0);
+
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: Column(
-        children: [
-          // Top Curved Deep Navy Animated Hero
-          LoginFlameHero(
-            assetPath: 'assets/images/mascot_flame.png',
-            height: (MediaQuery.of(context).size.height * 0.46).clamp(300.0, 400.0),
-            mascotSize: 175,
-            isLoading: _isSigningIn,
-          ),
-
-          // Bottom White Sign-In Area
-          Expanded(
-            child: SafeArea(
-              top: false,
-              child: Center(
+      backgroundColor: _navy,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(24, 36, 24, 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'Welcome back',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: _navy,
-                            fontSize: 30,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.6,
+                  constraints:
+                      BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        children: [
+                          _LoginHero(
+                            width: constraints.maxWidth,
+                            height: heroHeight,
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          'Sign in to plan meals, manage dishes,\nmoderate live polls, and track kitchen requests.',
+                          _buildSignIn(),
+                        ],
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(24, 32, 24, 24),
+                        child: Text(
+                          'By continuing, you agree to our Terms & Privacy Policy.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: _mutedText,
-                            fontSize: 14.5,
-                            height: 1.45,
-                          ),
+                          style: TextStyle(color: _mutedText, fontSize: 12),
                         ),
-                        const SizedBox(height: 24),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-                        if (_errorMessage != null) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 11,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFEF2F2),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: const Color(0xFFFCA5A5),
+  Widget _buildSignIn() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Welcome Back!',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 30,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Sign in to plan meals, manage dishes,\nmoderate live polls, and track requests.',
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            style: TextStyle(
+              color: _mutedText,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 52),
+          if (_errorMessage != null) ...[
+            Text(
+              _errorMessage!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFFFCA5A5),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          SmoothTapScale(
+            enabled: !_isSigningIn,
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _isSigningIn ? null : _handleGoogleSignIn,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      const _GoogleGLogo(size: 22),
+                      const SizedBox(width: 18),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Continue with Google',
+                              style: TextStyle(
+                                color: _navy,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                            child: Text(
-                              _errorMessage!,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Color(0xFFDC2626),
-                                fontSize: 13,
+                            Text(
+                              'Household',
+                              style: TextStyle(
+                                color: Color(0xFF5B5F7D),
+                                fontSize: 12,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-
-                        // Continue with Google button
-                        SmoothTapScale(
-                          enabled: !_isSigningIn,
-                          child: Material(
-                            color: _navy,
-                            borderRadius: BorderRadius.circular(20),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: _isSigningIn ? null : _handleGoogleSignIn,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 14,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 42,
-                                      height: 42,
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: const _GoogleGLogo(size: 22),
-                                    ),
-                                    const SizedBox(width: 16),
-                                    const Expanded(
-                                      child: Text(
-                                        'Continue with Google (Kitchen Staff)',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 15.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    if (_isSigningIn)
-                                      const SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.2,
-                                          color: _periwinkle,
-                                        ),
-                                      )
-                                    else
-                                      const Icon(
-                                        Icons.arrow_forward_rounded,
-                                        color: _periwinkle,
-                                        size: 22,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
+                          ],
                         ),
-
-                        const SizedBox(height: 14),
-
-                        // Secondary User Self Sign-Up / Phone + PIN button
-                        SmoothTapScale(
-                          child: SizedBox(
-                            height: 52,
-                            child: OutlinedButton.icon(
-                              onPressed:
-                                  _isSigningIn ? null : _showPhoneAuthSheet,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: _navy,
-                                side: const BorderSide(
-                                  color: Color(0xFFDCE0EE),
-                                  width: 1.4,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.pin_outlined,
-                                size: 19,
-                                color: _periwinkle,
-                              ),
-                              label: const Text(
-                                'Staff Phone + PIN Login',
-                                style: TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
+                      ),
+                      if (_isSigningIn)
+                        const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: _indigo,
                           ),
+                        )
+                      else
+                        const Icon(
+                          Icons.arrow_forward_rounded,
+                          color: _navy,
+                          size: 22,
                         ),
-
-                        const SizedBox(height: 18),
-
-                        // Trust badge pill
-                        Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _subtleBg,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.verified_user_rounded,
-                                  color: _periwinkle,
-                                  size: 16,
-                                ),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Fast, passwordless sign-in via Google',
-                                  style: TextStyle(
-                                    color: _navy,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 28),
-
-                        const Text(
-                          'By continuing, you agree to our Terms & Privacy Policy',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: _mutedText,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Floating flame mascot with its sticker outline, embers and kitchen icons.
+class _LoginHero extends StatefulWidget {
+  final double width;
+  final double height;
+
+  const _LoginHero({required this.width, required this.height});
+
+  @override
+  State<_LoginHero> createState() => _LoginHeroState();
+}
+
+class _LoginHeroState extends State<_LoginHero>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _float = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3400),
+  )..repeat();
+
+  // Positions are fractions of the hero area.
+  static const _icons = [
+    (x: 0.19, y: 0.27, icon: Icons.soup_kitchen_outlined, phase: 0.0),
+    (x: 0.82, y: 0.32, icon: Icons.restaurant_rounded, phase: 0.28),
+    (x: 0.17, y: 0.57, icon: Icons.lunch_dining_outlined, phase: 0.55),
+    (x: 0.83, y: 0.57, icon: Icons.ramen_dining_outlined, phase: 0.82),
+  ];
+  static const _embers = [
+    (x: 0.39, y: 0.195, size: 14.0, flame: true, opacity: 1.0, phase: 0.0),
+    (x: 0.78, y: 0.25, size: 12.0, flame: true, opacity: 0.55, phase: 0.22),
+    (x: 0.33, y: 0.355, size: 8.0, flame: true, opacity: 0.55, phase: 0.45),
+    (x: 0.62, y: 0.335, size: 5.0, flame: false, opacity: 1.0, phase: 0.65),
+    (x: 0.21, y: 0.41, size: 5.0, flame: false, opacity: 1.0, phase: 0.80),
+    (x: 0.82, y: 0.42, size: 8.0, flame: true, opacity: 0.55, phase: 0.35),
+  ];
+
+  @override
+  void dispose() {
+    _float.dispose();
+    super.dispose();
+  }
+
+  Widget _at(double x, double y, double size, Widget child) {
+    return Positioned(
+      left: widget.width * x - size / 2,
+      top: widget.height * y - size / 2,
+      child: child,
+    );
+  }
+
+  Widget _mascot(double size) {
+    Widget image([Color? tint]) => Image.asset(
+          'assets/images/mascot_flame.png',
+          width: size,
+          height: size,
+          color: tint,
+          filterQuality: FilterQuality.high,
+        );
+
+    // RepaintBoundary caches the multi-layer sticker outline into a single GPU
+    // texture so every animation frame is a silky-smooth 60fps transform.
+    return RepaintBoundary(
+      child: Transform.rotate(
+        angle: 0.3,
+        child: Stack(
+          children: [
+            for (var i = 0; i < 16; i++)
+              Transform.translate(
+                offset: Offset.fromDirection(i * math.pi / 8, size * 0.028),
+                child: image(Colors.white),
+              ),
+            image(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mascotSize = math.min(widget.width * 0.74, widget.height * 0.66);
+    final cachedMascot = _mascot(mascotSize);
+
+    return SizedBox(
+      width: widget.width,
+      height: widget.height,
+      child: AnimatedBuilder(
+        animation: _float,
+        builder: (context, child) {
+          final t = _float.value * 2 * math.pi;
+          final wave = math.sin(t);
+          final bobY = wave * -7.0;
+          final scaleX = 1.0 - (wave * 0.014);
+          final scaleY = 1.0 + (wave * 0.020);
+          final glowAlpha = (0.85 + 0.15 * wave).clamp(0.0, 1.0);
+
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: Opacity(
+                  opacity: glowAlpha,
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment(0, 0.1),
+                        radius: 0.64,
+                        colors: [Color(0xFF3A3D6B), Color(0x00181A33)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              for (final e in _embers)
+                _at(
+                  e.x,
+                  e.y,
+                  e.size,
+                  Transform.translate(
+                    offset: Offset(
+                      math.cos(t + e.phase * 2 * math.pi) * 2.0,
+                      math.sin(t + e.phase * 2 * math.pi) * -5.0,
+                    ),
+                    child: Opacity(
+                      opacity: (e.opacity *
+                              (0.65 + 0.35 * math.sin(t + e.phase * 2 * math.pi)))
+                          .clamp(0.15, 1.0),
+                      child: e.flame
+                          ? Icon(Icons.local_fire_department_rounded,
+                              color: Colors.white, size: e.size)
+                          : Icon(Icons.circle,
+                              color: Colors.white, size: e.size),
+                    ),
+                  ),
+                ),
+              for (final i in _icons)
+                _at(
+                  i.x,
+                  i.y,
+                  22,
+                  Transform.translate(
+                    offset: Offset(
+                      0,
+                      math.sin(t + i.phase * 2 * math.pi) * -4.0,
+                    ),
+                    child: Icon(i.icon,
+                        color: const Color(0xFFB4BAE8), size: 22),
+                  ),
+                ),
+              _at(
+                0.5,
+                0.60,
+                mascotSize,
+                Transform.translate(
+                  offset: Offset(0, bobY),
+                  child: Transform.scale(
+                    alignment: Alignment.bottomCenter,
+                    scaleX: scaleX,
+                    scaleY: scaleY,
+                    child: child,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+        child: cachedMascot,
       ),
     );
   }
