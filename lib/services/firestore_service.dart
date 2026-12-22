@@ -2465,9 +2465,9 @@ class FirestoreService {
       await _db.collection('notifications').add({
         'type': 'task_assigned',
         'title': 'New Task: ${task.title}',
-        'message':
+        'body':
             'Assigned to ${task.assignedToName} by ${task.assignedByName} (${task.badgeLabel})',
-        'actorName': task.assignedByName,
+        'chefName': task.assignedByName,
         'createdAt': FieldValue.serverTimestamp(),
         'readBy': <String>[],
       });
@@ -2502,8 +2502,8 @@ class FirestoreService {
         await _db.collection('notifications').add({
           'type': 'task_completed',
           'title': 'Task Completed: $taskTitle',
-          'message': '$completedByName marked "$taskTitle" as done.',
-          'actorName': completedByName,
+          'body': '$completedByName marked "$taskTitle" as done.',
+          'chefName': completedByName,
           'createdAt': FieldValue.serverTimestamp(),
           'readBy': <String>[],
         });

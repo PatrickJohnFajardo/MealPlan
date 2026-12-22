@@ -37,15 +37,10 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    final viewMode = ref.watch(effectiveViewModeProvider);
-    if (viewMode == AppViewMode.user) {
-      return const MemberShell();
-    }
-
     // Initialize notification permission / setting
     final notificationsEnabled = ref.watch(notificationsEnabledProvider);
 
-    // Listen for newly locked meal plans to fire OS/phone notifications
+    // Listen for all live notifications (Meal Plans & Household Tasks) for ALL roles
     ref.listen<AsyncValue<List<AppNotification>>>(
       notificationsStreamProvider,
       (prev, next) {
@@ -62,18 +57,23 @@ class _MainShellState extends ConsumerState<MainShell> {
 
         for (final item in list) {
           if (_seenNotificationIds.add(item.id) && notificationsEnabled) {
-            final dishSummary = item.hasSide
-                ? '${item.mainDish} + ${item.sideDish}'
-                : item.mainDish;
+            final body = item.body.trim().isNotEmpty
+                ? item.body.trim()
+                : 'Planned by ${item.chefName}: ${item.hasSide ? '${item.mainDish} + ${item.sideDish}' : item.mainDish}';
             PushNotificationService.instance.showNotification(
               id: item.id.hashCode,
               title: item.title,
-              body: 'Planned by ${item.chefName}: $dishSummary',
+              body: body,
             );
           }
         }
       },
     );
+
+    final viewMode = ref.watch(effectiveViewModeProvider);
+    if (viewMode == AppViewMode.user) {
+      return const MemberShell();
+    }
 
     final index = ref.watch(navIndexProvider);
     final stackIndex = switch (index) {
