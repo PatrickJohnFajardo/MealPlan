@@ -9,6 +9,7 @@ import '../models/attendance_record.dart';
 import '../models/chef_account.dart';
 import '../models/dish.dart';
 import '../models/household_member.dart';
+import '../models/household_task.dart';
 import '../models/meal_plan.dart';
 import '../models/meal_slot.dart';
 import '../models/pantry_item.dart';
@@ -2440,5 +2441,77 @@ class FirestoreService {
       body: '$winningDishName won for $mealSlot and was locked in by $chefName.',
       type: 'locked',
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Household Tasks (`household_tasks/{taskId}` — VIP Admin & Chefs Live Sync)
+  // ---------------------------------------------------------------------------
+
+  Stream<List<HouseholdTask>> streamHouseholdTasks() {
+    return _db
+        .collection('household_tasks')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snap) =>
+            snap.docs.map((doc) => HouseholdTask.fromFirestore(doc)).toList());
+  }
+
+  Future<String> addHouseholdTask(HouseholdTask task) async {
+    final docRef = _db.collection('household_tasks').doc();
+    await docRef.set(task.toMap());
+
+    // Notify assigned chef(s) in the app notification feed
+    try {
+      await _db.collection('notifications').add({
+        'type': 'task_assigned',
+        'title': 'New Task: ${task.title}',
+        'message':
+            'Assigned to ${task.assignedToName} by ${task.assignedByName} (${task.badgeLabel})',
+        'actorName': task.assignedByName,
+        'createdAt': FieldValue.serverTimestamp(),
+        'readBy': <String>[],
+      });
+    } catch (_) {}
+
+    return docRef.id;
+  }
+
+  Future<void> updateHouseholdTask(HouseholdTask task) async {
+    await _db
+        .collection('household_tasks')
+        .doc(task.id)
+        .set(task.toMap(), SetOptions(merge: true));
+  }
+
+  Future<void> toggleHouseholdTaskCompletion(
+    String taskId, {
+    required bool isCompleted,
+    String? completedById,
+    String? completedByName,
+    String? taskTitle,
+  }) async {
+    await _db.collection('household_tasks').doc(taskId).update({
+      'isCompleted': isCompleted,
+      'completedAt': isCompleted ? Timestamp.fromDate(DateTime.now()) : null,
+      'completedById': isCompleted ? completedById : null,
+      'completedByName': isCompleted ? completedByName : null,
+    });
+
+    if (isCompleted && taskTitle != null && completedByName != null) {
+      try {
+        await _db.collection('notifications').add({
+          'type': 'task_completed',
+          'title': 'Task Completed: $taskTitle',
+          'message': '$completedByName marked "$taskTitle" as done.',
+          'actorName': completedByName,
+          'createdAt': FieldValue.serverTimestamp(),
+          'readBy': <String>[],
+        });
+      } catch (_) {}
+    }
+  }
+
+  Future<void> deleteHouseholdTask(String taskId) async {
+    await _db.collection('household_tasks').doc(taskId).delete();
   }
 }

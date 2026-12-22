@@ -158,6 +158,14 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------
+    // Household Tasks (`household_tasks/{taskId}` — VIP Admin & Chefs)
+    // -------------------------------------------------------------------
+    match /household_tasks/{taskId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isKitchenStaff();
+    }
+
+    // -------------------------------------------------------------------
     // App Config (`app_config/{docId}` — Timesheet Webhook & OTA Updates)
     // -------------------------------------------------------------------
     match /app_config/{docId} {

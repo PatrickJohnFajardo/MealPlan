@@ -43,12 +43,13 @@ class AppBottomNav extends StatelessWidget {
                 ],
               ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   _navItem(0, Icons.home_outlined, 'Home'),
                   _navItem(5, Icons.calendar_today_outlined, 'Calendar'),
                   _navItem(2, Icons.add_circle_outline_rounded, 'Plan Meal'),
                   _navItem(1, LucideIcons.utensilsCrossed, 'Dishes'),
+                  _navItem(3, LucideIcons.list, 'Tasks'),
                 ],
               ),
             ),

@@ -34,8 +34,11 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final chef = ref.watch(activeChefProvider);
     final notificationsEnabled = ref.watch(notificationsEnabledProvider);
-    // TODO: Enforce admin restriction server-side in firestore.rules (currently enforced in app UI only).
-    final isAdmin = chef != null && (chef.isAdmin || chef.id == 'chef_1');
+    final isAdmin =
+        chef != null && (chef.isAdmin || chef.role == 'admin');
+    final isMember = chef != null &&
+        !isAdmin &&
+        (chef.role == 'voter' || chef.role == 'member');
     final name = chef == null ? 'Chef' : _titleCase(chef.name);
     final initials = name
         .split(' ')
@@ -76,8 +79,13 @@ class ProfileScreen extends ConsumerWidget {
                       SmoothTapScale(
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          onTap: () =>
-                              ref.read(navIndexProvider.notifier).state = 0,
+                          onTap: () {
+                            if (Navigator.of(context).canPop()) {
+                              Navigator.of(context).pop();
+                            } else {
+                              ref.read(navIndexProvider.notifier).state = 0;
+                            }
+                          },
                           child: Container(
                             width: 44,
                             height: 44,
@@ -170,17 +178,19 @@ class ProfileScreen extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        const _SwitchUserDropdown(),
+                        if (isAdmin) ...[
+                          const SizedBox(width: 10),
+                          const _SwitchUserDropdown(),
+                        ],
                       ],
                     ),
                   ),
 
                   const SizedBox(height: 24),
 
-                  const Text(
-                    'Attendance & Alerts',
-                    style: TextStyle(
+                  Text(
+                    isMember ? 'Alerts' : 'Attendance & Alerts',
+                    style: const TextStyle(
                       color: _sectionText,
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
@@ -198,7 +208,7 @@ class ProfileScreen extends ConsumerWidget {
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
-                        if (chef != null) ...[
+                        if (chef != null && !isMember) ...[
                           _TimeInCard(chefId: chef.id, chefName: name),
                           Divider(
                             color: _navy.withValues(alpha: 0.75),
@@ -280,7 +290,7 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                   ),
 
-                  if (chef != null) ...[
+                  if (chef != null && !isMember) ...[
                     const SizedBox(height: 22),
                     const Text(
                       'Activity & History',
@@ -379,6 +389,9 @@ class ProfileScreen extends ConsumerWidget {
                               false;
                           ref.read(activeChefProvider.notifier).state = null;
                           ref.read(navIndexProvider.notifier).state = 0;
+                          if (context.mounted) {
+                            Navigator.of(context).popUntil((r) => r.isFirst);
+                          }
                         },
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 16),
@@ -1152,11 +1165,17 @@ class _SwitchUserDropdown extends ConsumerWidget {
           ref.read(clockInCompletedProvider.notifier).state = false;
           ref.read(activeChefProvider.notifier).state = null;
           ref.read(navIndexProvider.notifier).state = 0;
+          if (context.mounted) {
+            Navigator.of(context).popUntil((r) => r.isFirst);
+          }
           return;
         }
         final picked = chefs.where((c) => c.id == value).firstOrNull;
         if (picked != null) {
           ref.read(activeChefProvider.notifier).state = picked;
+          if (context.mounted && Navigator.of(context).canPop()) {
+            Navigator.of(context).pop();
+          }
         }
       },
       itemBuilder: (_) => [

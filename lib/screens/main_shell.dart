@@ -7,7 +7,8 @@ import '../services/push_notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_bottom_nav.dart';
 import 'calendar_screen.dart';
-import 'history_screen.dart';
+import 'household_tasks_screen.dart';
+import 'member_shell.dart';
 import 'menu_management_screen.dart';
 import 'profile_screen.dart';
 import 'tier_selection_screen.dart';
@@ -36,6 +37,11 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    final viewMode = ref.watch(effectiveViewModeProvider);
+    if (viewMode == AppViewMode.user) {
+      return const MemberShell();
+    }
+
     // Initialize notification permission / setting
     final notificationsEnabled = ref.watch(notificationsEnabledProvider);
 
@@ -81,7 +87,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     const pages = <Widget>[
       TierSelectionScreen(),
       MenuManagementScreen(),
-      HistoryScreen(),
+      HouseholdTasksScreen(),
       ProfileScreen(),
       CalendarScreen(),
     ];

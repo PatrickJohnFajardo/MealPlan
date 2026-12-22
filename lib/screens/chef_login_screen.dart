@@ -111,23 +111,41 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
     }
   }
 
+  static const _vipAdminEmails = <String>{
+    'jherichorapizc.vipscaleph@gmail.com',
+  };
+
   Future<void> _completeSignIn(User user) async {
     final displayName = (user.displayName?.trim().isNotEmpty == true)
         ? user.displayName!.trim()
         : (user.email?.split('@').first ?? 'Chef');
+    final emailLower = (user.email ?? '').trim().toLowerCase();
+    final isVipEmail = _vipAdminEmails.contains(emailLower);
 
     final firestore = ref.read(firestoreServiceProvider);
     ChefAccount? existing = await firestore.getChefById(user.uid);
 
-    final chef = existing ??
+    final baseChef = existing ??
         ChefAccount(
           id: user.uid,
           name: displayName,
           phone: user.phoneNumber ?? '',
           pin: '',
-          isAdmin: false,
+          isAdmin: isVipEmail,
+          role: isVipEmail ? 'admin' : 'voter',
           isActive: true,
+          firebaseUid: user.uid,
         );
+    final chef = isVipEmail
+        ? baseChef.copyWith(isAdmin: true, role: 'admin')
+        : baseChef;
+
+    // Persist new Household Member (voter) accounts to Firestore so RBAC rules apply
+    if (existing == null && !isVipEmail) {
+      try {
+        await firestore.saveChef(chef);
+      } catch (_) {}
+    }
 
     final inactiveError = chef.validateLoginEligibility();
     if (inactiveError != null) {

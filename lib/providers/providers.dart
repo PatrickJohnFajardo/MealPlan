@@ -4,6 +4,7 @@ import '../models/attendance_record.dart';
 import '../models/chef_account.dart';
 import '../models/dish.dart';
 import '../models/household_member.dart';
+import '../models/household_task.dart';
 import '../models/meal_plan.dart';
 import '../models/meal_slot.dart';
 import '../models/pantry_item.dart';
@@ -41,11 +42,17 @@ enum AppViewMode { chef, user }
 final activeViewModeProvider =
     StateProvider<AppViewMode>((ref) => AppViewMode.chef);
 
-/// Effective view mode enforced across the CHOMP Chef / Household App.
+/// Effective view mode enforced across the unified CHOMP App.
 ///
-/// Voters now use the separate **CHOMP User App**, so `MealPlan` always
-/// renders the Kitchen Staff (`admin`, `chef`, `helper`) experience.
+/// Routes `voter` / `member` accounts to the Household Member UI (`MemberShell`)
+/// and `admin`, `chef`, `helper` accounts to the Kitchen Staff Console.
 final effectiveViewModeProvider = Provider<AppViewMode>((ref) {
+  final account = ref.watch(activeChefProvider);
+  if (account != null &&
+      !account.isAdmin &&
+      (account.role == 'voter' || account.role == 'member')) {
+    return AppViewMode.user;
+  }
   return AppViewMode.chef;
 });
 
@@ -935,4 +942,13 @@ final todayVotesProvider = StreamProvider<List<UserVote>>((ref) {
 final householdMembersProvider = StreamProvider<List<HouseholdMember>>((ref) {
   final firestore = ref.watch(firestoreServiceProvider);
   return firestore.streamHouseholdMembers();
+});
+
+/// Live stream of household tasks assigned by VIP Admin to Chefs.
+final householdTasksStreamProvider = StreamProvider<List<HouseholdTask>>((ref) async* {
+  try {
+    await ref.watch(authProvider.future);
+  } catch (_) {}
+  final firestore = ref.read(firestoreServiceProvider);
+  yield* firestore.streamHouseholdTasks();
 });
