@@ -217,7 +217,7 @@ class _AssignTaskScreenState extends ConsumerState<AssignTaskScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -388,7 +388,7 @@ class _AssignTaskScreenState extends ConsumerState<AssignTaskScreen> {
               child: SizedBox(
                 width: double.infinity,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -644,7 +644,7 @@ class _AssignTaskScreenState extends ConsumerState<AssignTaskScreen> {
   Widget _buildWeekdayPicker() {
     const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
@@ -715,7 +715,7 @@ class _AssignTaskScreenState extends ConsumerState<AssignTaskScreen> {
 
   Widget _buildMonthlyDatePicker() {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
@@ -807,7 +807,7 @@ class _AssignTaskScreenState extends ConsumerState<AssignTaskScreen> {
       borderRadius: BorderRadius.circular(14),
       onTap: _pickTime,
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),

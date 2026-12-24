@@ -412,7 +412,7 @@ class _MemberShellState extends ConsumerState<MemberShell> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
                 child: Row(
                   children: [
                     Image.asset(
@@ -522,7 +522,7 @@ class _MemberShellState extends ConsumerState<MemberShell> {
     final favorites = dishes.take(4).toList();
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 112),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -717,7 +717,7 @@ class _MemberShellState extends ConsumerState<MemberShell> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
 
           // Quick action tiles
           Row(
@@ -741,7 +741,7 @@ class _MemberShellState extends ConsumerState<MemberShell> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
           // Household Favorites
           Row(
@@ -833,12 +833,12 @@ class _MemberShellState extends ConsumerState<MemberShell> {
     final totalVotes = options.fold<int>(0, (sum, o) => sum + o.voteCount);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 112),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildWeekStrip(),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
@@ -869,7 +869,7 @@ class _MemberShellState extends ConsumerState<MemberShell> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           if (options.isEmpty)
             Container(
               padding: const EdgeInsets.all(24),
@@ -1026,12 +1026,12 @@ class _MemberShellState extends ConsumerState<MemberShell> {
 
   Widget _buildSuggestDishTab(List<Dish> dishes) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 112),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildWeekStrip(),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
@@ -1122,7 +1122,7 @@ class _MemberShellState extends ConsumerState<MemberShell> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           const Text(
             'Household Favorites (Based on Available Dishes)',
             style: TextStyle(
@@ -1330,7 +1330,7 @@ class _MemberShellState extends ConsumerState<MemberShell> {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.only(bottom: 14),
         child: Center(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

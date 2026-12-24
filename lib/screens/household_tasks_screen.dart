@@ -222,12 +222,12 @@ class _HouseholdTasksScreenState extends ConsumerState<HouseholdTasksScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildSegmentedToggle(),
-                      const SizedBox(height: 14),
+                      SizedBox(height: isVip ? 4 : 16),
                       if (isVip)
                         _buildVipSectionRow()
                       else
@@ -236,7 +236,7 @@ class _HouseholdTasksScreenState extends ConsumerState<HouseholdTasksScreen> {
                           totalCount: tabTasks.length,
                           isVip: isVip,
                         ),
-                      const SizedBox(height: 12),
+                      SizedBox(height: isVip ? 4 : 16),
                       Expanded(
                         child: Stack(
                           clipBehavior: Clip.none,
@@ -650,7 +650,7 @@ class _HouseholdTasksScreenState extends ConsumerState<HouseholdTasksScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
                 child: Row(
                   children: [
                     Expanded(

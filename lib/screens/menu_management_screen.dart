@@ -53,16 +53,16 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
           Expanded(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
+                constraints: const BoxConstraints(maxWidth: 560),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildCourseSegmentedBar(),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       _buildTierPills(),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                       Expanded(
                         child: _isImporting
                             ? const Center(
@@ -115,9 +115,9 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
           bottom: false,
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620),
+              constraints: const BoxConstraints(maxWidth: 560),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
                 child: Column(
                   children: [
                     Row(
@@ -397,7 +397,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Expanded(
           child: filtered.isEmpty
               ? const Center(
@@ -432,7 +432,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     final template = dishes.first;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
@@ -722,7 +722,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -888,7 +888,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,

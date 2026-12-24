@@ -188,7 +188,7 @@ class _RequestFoodSheetState extends ConsumerState<_RequestFoodSheet> {
     final query = _dishController.text.trim().toLowerCase();
 
     return Container(
-      padding: EdgeInsets.fromLTRB(24, 14, 24, 24 + bottomInset),
+      padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),

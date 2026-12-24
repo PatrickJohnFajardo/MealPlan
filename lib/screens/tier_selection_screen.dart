@@ -61,7 +61,7 @@ class TierSelectionScreen extends ConsumerWidget {
                     final activePlan =
                         lockedPlans.isEmpty ? null : lockedPlans.first;
                     return ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 112),
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
                       children: [
                         _buildMealSlotToggle(ref, mealSlot),
                         const SizedBox(height: 30),
@@ -230,7 +230,7 @@ class TierSelectionScreen extends ConsumerWidget {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 42),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 42),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

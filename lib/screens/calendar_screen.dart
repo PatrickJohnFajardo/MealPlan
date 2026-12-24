@@ -93,9 +93,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               constraints: const BoxConstraints(maxWidth: 560),
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
-                  24,
+                  20,
                   MediaQuery.sizeOf(context).height * 0.16,
-                  24,
+                  20,
                   112,
                 ),
                 child: Column(

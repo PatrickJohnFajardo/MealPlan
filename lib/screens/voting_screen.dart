@@ -369,7 +369,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                 child: Center(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 24, vertical: 20),
+                        horizontal: 20, vertical: 20),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -410,7 +410,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                 ),
               ),
               const Padding(
-                padding: EdgeInsets.fromLTRB(24, 8, 24, 64),
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 64),
                 child: Text(
                   'Lock in both courses to finalize today’s plan.',
                   textAlign: TextAlign.center,
@@ -556,7 +556,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 26),
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                     child: Column(
                       children: [
                         // Centered celebrating mascot with 4 diamond stars & green check badge
@@ -709,10 +709,10 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     return SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight - 48,
+                          minHeight: constraints.maxHeight - 40,
                         ),
                         child: IntrinsicHeight(
                           child: Column(

@@ -352,7 +352,7 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -513,7 +513,7 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                   children: [
                     if (lockedPlan != null)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
                         child: _LockedMealKitchenCard(
                           plan: lockedPlan,
                           isChefMode: isChefMode,
@@ -542,9 +542,9 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                             return Center(
                               child: SingleChildScrollView(
                                 padding: EdgeInsets.fromLTRB(
-                                  24,
+                                  20,
                                   16,
-                                  24,
+                                  20,
                                   widget.showBackButton ? 100 : 172,
                                 ),
                                 child: Column(
@@ -674,7 +674,7 @@ class _PublicPollScreenState extends ConsumerState<PublicPollScreen> {
                           return ListView.separated(
                             padding: EdgeInsets.fromLTRB(
                               20,
-                              18,
+                              16,
                               20,
                               widget.showBackButton ? 104 : 156,
                             ),
@@ -847,7 +847,7 @@ class _PollOptionCard extends StatelessWidget {
     return Opacity(
       opacity: removed ? 0.55 : 1.0,
       child: Container(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: _navy,
           borderRadius: BorderRadius.circular(20),
@@ -1123,7 +1123,7 @@ class _LockedMealKitchenCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final next = _nextStatus;
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
