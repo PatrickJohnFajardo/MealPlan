@@ -6,6 +6,18 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    /// A verified Google sign-in by one of the household admins. Unlike the
+    /// role stored in `chefs`, a client cannot grant this to itself.
+    function isVerifiedAdmin() {
+      return isSignedIn()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') in [
+          'jherichorapizc.vipscaleph@gmail.com',
+          'jherichorapizc.vipscalepg@gmail.com',
+          'iru.xfnite@gmail.com'
+        ];
+    }
+
     function hasAccountDoc() {
       return isSignedIn()
         && exists(/databases/$(database)/documents/chefs/$(request.auth.uid));
@@ -176,7 +188,8 @@ service cloud.firestore {
     // -------------------------------------------------------------------
     match /app_config/{docId} {
       allow read: if isSignedIn();
-      allow write: if isKitchenStaff();
+      // Holds the APK update link, so only verified admins may change it.
+      allow write: if isVerifiedAdmin();
     }
   }
 }
