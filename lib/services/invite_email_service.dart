@@ -13,14 +13,17 @@ class InviteEmailService {
   static const String _webhookUrl =
       'https://script.google.com/macros/s/AKfycbwhtBiZCYymVL2MU6NsJIKZYGLX_nbKBDxF1J8Bzvb3kVwcO1U3LsJFGEPg8gsflaq-/exec';
 
-  /// Returns true only when the script confirms the email was sent.
-  static Future<bool> sendInvite({
+  /// Returns null once the script confirms the email was sent, otherwise the
+  /// reason it was not.
+  static Future<String?> sendInvite({
     required String email,
     required String name,
     required String roleName,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.isAnonymous) return false;
+    if (user == null || user.isAnonymous) {
+      return 'This session is not signed in with Google. Log out and sign in again.';
+    }
 
     try {
       final idToken = await user.getIdToken();
@@ -49,9 +52,11 @@ class InviteEmailService {
       }
 
       final body = jsonDecode(response.body);
-      return body is Map && body['ok'] == true;
-    } catch (_) {
-      return false;
+      if (body is Map && body['ok'] == true) return null;
+      final error = body is Map ? body['error'] : null;
+      return '$error (signed in as ${user.email})';
+    } catch (e) {
+      return 'Could not reach the email script: $e';
     }
   }
 }

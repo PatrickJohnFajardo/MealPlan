@@ -918,7 +918,7 @@ class _ManageChefsSheet extends ConsumerWidget {
 
                         final roleName =
                             selectedRole == 'chef' ? 'Chef' : 'Member';
-                        final emailSent = await InviteEmailService.sendInvite(
+                        final emailError = await InviteEmailService.sendInvite(
                           email: email,
                           name: displayName,
                           roleName: roleName,
@@ -929,11 +929,12 @@ class _ManageChefsSheet extends ConsumerWidget {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                emailSent
+                                emailError == null
                                     ? 'Invite email sent to $email ($roleName)!'
-                                    : 'Saved $email as $roleName, but the email was not sent. Sign in with an admin Google account and try again.',
+                                    : 'Saved $email as $roleName, but the email was not sent. $emailError',
                               ),
-                              backgroundColor: emailSent
+                              duration: const Duration(seconds: 12),
+                              backgroundColor: emailError == null
                                   ? const Color(0xFF10B981)
                                   : AppColors.primary,
                             ),
