@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../models/chef_account.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
@@ -61,11 +62,10 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
     });
 
     try {
-      final googleProvider = GoogleAuthProvider()
-        ..setCustomParameters({'prompt': 'select_account'});
-
       final UserCredential credential;
       if (kIsWeb) {
+        final googleProvider = GoogleAuthProvider()
+          ..setCustomParameters({'prompt': 'select_account'});
         try {
           credential =
               await FirebaseAuth.instance.signInWithPopup(googleProvider);
@@ -80,8 +80,23 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
           rethrow;
         }
       } else {
-        credential =
-            await FirebaseAuth.instance.signInWithProvider(googleProvider);
+        // Android's own account picker. The browser-based flow can fail with
+        // "missing initial state" on the way back to the app.
+        final googleSignIn = GoogleSignIn();
+        // Forget the last choice so the picker is shown every time.
+        await googleSignIn.signOut();
+        final account = await googleSignIn.signIn();
+        if (account == null) {
+          if (mounted) setState(() => _isSigningIn = false);
+          return;
+        }
+        final auth = await account.authentication;
+        credential = await FirebaseAuth.instance.signInWithCredential(
+          GoogleAuthProvider.credential(
+            idToken: auth.idToken,
+            accessToken: auth.accessToken,
+          ),
+        );
       }
 
       final user = credential.user;
