@@ -114,7 +114,7 @@ class _HouseholdTasksScreenState extends ConsumerState<HouseholdTasksScreen> {
     }
 
     for (final staff in householdStaff) {
-      if (!staff.isActive) continue;
+      if (!staff.isActive || staff.isAdmin || staff.role != 'chef') continue;
       final isMe = activeChef != null &&
           (staff.id == activeChef.id ||
               staff.name.trim().toLowerCase() ==
