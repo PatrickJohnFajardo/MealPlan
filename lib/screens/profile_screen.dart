@@ -64,10 +64,10 @@ class ProfileScreen extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 560),
             child: LayoutBuilder(
               builder: (context, constraints) => SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    minHeight: (constraints.maxHeight - 36).clamp(0.0, double.infinity),
+                    minHeight: (constraints.maxHeight - 34).clamp(0.0, double.infinity),
                   ),
                   child: IntrinsicHeight(
                     child: Column(
@@ -287,7 +287,7 @@ class ProfileScreen extends ConsumerWidget {
                   ),
 
                   if (chef != null && !isMember) ...[
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 24),
                     const Text(
                       'Activity & History',
                       style: TextStyle(
@@ -301,7 +301,7 @@ class ProfileScreen extends ConsumerWidget {
                   ],
 
                   if (isAdmin) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     SmoothTapScale(
                       child: Material(
                         color: _cardNavy,
@@ -369,7 +369,7 @@ class ProfileScreen extends ConsumerWidget {
                   ],
 
                   const Spacer(),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
 
                   // Bottom Log out button
                   SmoothTapScale(
@@ -1222,7 +1222,7 @@ class _TimeInCardState extends State<_TimeInCard> {
       child: InkWell(
         onTap: timedIn || _loading ? null : _handleTimeIn,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           child: Row(
             children: [
               Container(
