@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/invite_email_service.dart';
 import '../models/chef_account.dart';
 import '../providers/notification_provider.dart';
 import '../providers/providers.dart';
@@ -196,11 +197,9 @@ class ProfileScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
 
                   // Combined Attendance & Alerts card
-                  Container(
-                    decoration: BoxDecoration(
-                      color: _cardNavy,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
+                  Material(
+                    color: _cardNavy,
+                    borderRadius: BorderRadius.circular(20),
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
@@ -743,18 +742,25 @@ class _ManageChefsSheet extends ConsumerWidget {
     String? errorText;
     bool saving = false;
 
+    const cardNavy = Color(0xFF1F2242);
+    const indigo = Color(0xFF463FD6);
+    const periwinkle = Color(0xFF889BFF);
+    const periwinkleMuted = Color(0xFFB4BAE8);
+    const borderIndigo = Color(0xFF3A3F73);
+
     await showDialog<void>(
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppColors.surface,
+          backgroundColor: cardNavy,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: borderIndigo, width: 1),
           ),
           title: const Text(
             'Invite via Gmail',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: Colors.white,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -766,40 +772,81 @@ class _ManageChefsSheet extends ConsumerWidget {
               children: [
                 const Text(
                   'Assign a role to a Gmail address. When they sign in with Google, they will automatically get this role.',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+                  style: TextStyle(color: periwinkleMuted, fontSize: 12.5),
                 ),
                 const SizedBox(height: 14),
                 TextField(
                   controller: emailCtrl,
                   keyboardType: TextInputType.emailAddress,
-                  style: const TextStyle(color: AppColors.textPrimary),
-                  decoration: const InputDecoration(
+                  style: const TextStyle(color: Colors.white),
+                  cursorColor: periwinkle,
+                  decoration: InputDecoration(
                     labelText: 'Gmail Address',
+                    labelStyle: const TextStyle(color: periwinkleMuted),
+                    floatingLabelStyle: const TextStyle(color: periwinkle),
                     hintText: 'name@gmail.com',
-                    prefixIcon: Icon(Icons.mail_outline_rounded, size: 18),
+                    hintStyle:
+                        TextStyle(color: periwinkleMuted.withValues(alpha: 0.5)),
+                    prefixIcon: const Icon(Icons.mail_outline_rounded,
+                        size: 18, color: periwinkle),
+                    enabledBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: borderIndigo),
+                    ),
+                    focusedBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: periwinkle, width: 1.6),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: nameCtrl,
-                  style: const TextStyle(color: AppColors.textPrimary),
-                  decoration: const InputDecoration(
+                  style: const TextStyle(color: Colors.white),
+                  cursorColor: periwinkle,
+                  decoration: InputDecoration(
                     labelText: 'Display Name (optional)',
+                    labelStyle: const TextStyle(color: periwinkleMuted),
+                    floatingLabelStyle: const TextStyle(color: periwinkle),
                     hintText: 'e.g. Ta Jaq',
-                    prefixIcon: Icon(Icons.person_outline_rounded, size: 18),
+                    hintStyle:
+                        TextStyle(color: periwinkleMuted.withValues(alpha: 0.5)),
+                    prefixIcon: const Icon(Icons.person_outline_rounded,
+                        size: 18, color: periwinkle),
+                    enabledBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: borderIndigo),
+                    ),
+                    focusedBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: periwinkle, width: 1.6),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 const Text(
                   'Role',
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: periwinkleMuted,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 8),
                 SegmentedButton<String>(
+                  style: ButtonStyle(
+                    backgroundColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return indigo;
+                      }
+                      return const Color(0xFF181A33);
+                    }),
+                    foregroundColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return Colors.white;
+                      }
+                      return periwinkleMuted;
+                    }),
+                    side: WidgetStateProperty.all(
+                      const BorderSide(color: borderIndigo),
+                    ),
+                  ),
                   segments: const [
                     ButtonSegment(value: 'chef', label: Text('Chef')),
                     ButtonSegment(value: 'voter', label: Text('Member')),
@@ -813,7 +860,7 @@ class _ManageChefsSheet extends ConsumerWidget {
                   Text(
                     errorText!,
                     style: const TextStyle(
-                      color: AppColors.danger,
+                      color: Color(0xFFFCA5A5),
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -824,15 +871,25 @@ class _ManageChefsSheet extends ConsumerWidget {
           ),
           actions: [
             TextButton(
+              style: TextButton.styleFrom(foregroundColor: periwinkleMuted),
               onPressed: saving ? null : () => Navigator.of(dialogCtx).pop(),
               child: const Text('Cancel'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+              style: FilledButton.styleFrom(
+                backgroundColor: indigo,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
               onPressed: saving
                   ? null
                   : () async {
-                      final email = emailCtrl.text.trim().toLowerCase();
+                      var email = emailCtrl.text.trim().toLowerCase();
+                      if (email.startsWith('mailto:')) {
+                        email = email.substring('mailto:'.length).trim();
+                      }
                       if (email.isEmpty || !email.contains('@')) {
                         setDialogState(
                             () => errorText = 'Enter a valid Gmail address.');
@@ -858,14 +915,27 @@ class _ManageChefsSheet extends ConsumerWidget {
                         await ref
                             .read(firestoreServiceProvider)
                             .saveChef(account);
+
+                        final roleName =
+                            selectedRole == 'chef' ? 'Chef' : 'Member';
+                        final emailSent = await InviteEmailService.sendInvite(
+                          email: email,
+                          name: displayName,
+                          roleName: roleName,
+                        );
+
                         if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
                         if (context.mounted) {
-                          final roleName =
-                              selectedRole == 'chef' ? 'Chef' : 'Member';
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('Invited $email as $roleName'),
-                              backgroundColor: const Color(0xFF10B981),
+                              content: Text(
+                                emailSent
+                                    ? 'Invite email sent to $email ($roleName)!'
+                                    : 'Saved $email as $roleName, but the email was not sent. Sign in with an admin Google account and try again.',
+                              ),
+                              backgroundColor: emailSent
+                                  ? const Color(0xFF10B981)
+                                  : AppColors.primary,
                             ),
                           );
                         }
@@ -885,7 +955,7 @@ class _ManageChefsSheet extends ConsumerWidget {
                         color: Colors.white,
                       ),
                     )
-                  : const Text('Save Invite'),
+                  : const Text('Send Invite'),
             ),
           ],
         ),
@@ -926,7 +996,7 @@ class _ManageChefsSheet extends ConsumerWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: Padding(
-                padding: const EdgeInsets.all(24.0),
+                padding: const EdgeInsets.all(24),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
