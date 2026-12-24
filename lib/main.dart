@@ -82,7 +82,9 @@ class _ChefAppRootState extends ConsumerState<ChefAppRoot> {
       return const ChefLoginScreen();
     }
     final viewMode = ref.watch(effectiveViewModeProvider);
-    if (viewMode == AppViewMode.user) {
+    if (viewMode == AppViewMode.user ||
+        activeChef.isAdmin ||
+        activeChef.role == 'admin') {
       return const MainShell();
     }
     final clockInDone = ref.watch(clockInCompletedProvider);

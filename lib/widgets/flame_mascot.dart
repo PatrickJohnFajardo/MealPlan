@@ -13,6 +13,7 @@ class FlameMascot extends StatefulWidget {
     this.state = MascotState.idle,
     this.size = 130,
     this.showGlow = true,
+    this.floating = false,
     this.peekIn = false,
   });
 
@@ -28,6 +29,9 @@ class FlameMascot extends StatefulWidget {
   final MascotState state;
   final double size;
   final bool showGlow;
+
+  /// Keeps the idle float when [showGlow] is off.
+  final bool floating;
   final bool peekIn;
 
   @override
@@ -181,7 +185,7 @@ class _FlameMascotState extends State<FlameMascot>
           // Motion parameters applied directly to your exact PNG (kept upright/straight)
           double scaleX = 1.0 - (wave * 0.02);
           double scaleY = 1.0 + (wave * 0.03);
-          double offsetY = widget.showGlow ? wave * -4.0 : 0.0;
+          double offsetY = widget.showGlow || widget.floating ? wave * -4.0 : 0.0;
 
           switch (widget.state) {
             case MascotState.idle:
@@ -216,9 +220,7 @@ class _FlameMascotState extends State<FlameMascot>
             clipBehavior: Clip.none,
             children: [
               // Layer 1: Soft pulsing periwinkle glow behind your PNG
-              if (widget.showGlow ||
-                  widget.state == MascotState.loading ||
-                  widget.state == MascotState.spinning)
+              if (widget.showGlow)
                 Positioned.fill(
                   child: CustomPaint(
                     painter: _MascotGlowPainter(

@@ -178,10 +178,6 @@ class ProfileScreen extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        if (isAdmin) ...[
-                          const SizedBox(width: 10),
-                          const _SwitchUserDropdown(),
-                        ],
                       ],
                     ),
                   ),
@@ -189,7 +185,7 @@ class ProfileScreen extends ConsumerWidget {
                   const SizedBox(height: 24),
 
                   Text(
-                    isMember ? 'Alerts' : 'Attendance & Alerts',
+                    (isMember || isAdmin) ? 'Alerts' : 'Attendance & Alerts',
                     style: const TextStyle(
                       color: _sectionText,
                       fontSize: 13.5,
@@ -208,7 +204,7 @@ class ProfileScreen extends ConsumerWidget {
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
-                        if (chef != null && !isMember) ...[
+                        if (chef != null && !isMember && !isAdmin) ...[
                           _TimeInCard(chefId: chef.id, chefName: name),
                           Divider(
                             color: _navy.withValues(alpha: 0.75),
@@ -312,7 +308,9 @@ class ProfileScreen extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(20),
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
-                          onTap: () => _openManageChefsSheet(context),
+                          onTap: () =>
+                              _ManageChefsSheet.openInviteGmailDialog(
+                                  context, ref),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 18,
@@ -328,7 +326,7 @@ class ProfileScreen extends ConsumerWidget {
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: const Icon(
-                                    Icons.group_rounded,
+                                    Icons.mail_outline_rounded,
                                     color: _periwinkle,
                                     size: 21,
                                   ),
@@ -340,7 +338,7 @@ class ProfileScreen extends ConsumerWidget {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Manage Chefs',
+                                        'Invite via Gmail',
                                         style: TextStyle(
                                           color: Colors.white,
                                           fontSize: 15,
@@ -349,7 +347,7 @@ class ProfileScreen extends ConsumerWidget {
                                       ),
                                       SizedBox(height: 2),
                                       Text(
-                                        'Add, edit, or deactivate chef accounts',
+                                        'Invite a Chef or Member by Gmail',
                                         style: TextStyle(
                                           color: _periwinkleMuted,
                                           fontSize: 12,
@@ -544,21 +542,22 @@ class _ManageChefsSheet extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.primary,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppRadius.md),
                       ),
                     ),
-                    onPressed: () => _openChefDialog(
-                      context,
-                      ref,
-                      existingChefs: chefsList,
-                    ),
-                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                    label: const Text('Add Chef'),
+                    onPressed: () =>
+                        _ManageChefsSheet.openInviteGmailDialog(context, ref),
+                    icon: const Icon(Icons.mail_outline_rounded, size: 17),
+                    label: const Text('Invite Gmail'),
                   ),
                 ],
               ),
@@ -577,9 +576,11 @@ class _ManageChefsSheet extends ConsumerWidget {
                     final canToggleActive =
                         _canDeactivateChef(item, activeChef, chefsList);
                     final displayName = ProfileScreen._titleCase(item.name);
-                    final phoneDisplay = item.phone.isNotEmpty
-                        ? '+63${ChefAccount.normalizePhone(item.phone)}'
-                        : 'No phone';
+                    final phoneDisplay = item.email.isNotEmpty
+                        ? '${item.email} · ${item.role == 'voter' ? 'Member' : (isTargetAdmin ? 'Admin' : 'Household Helper')}'
+                        : (item.phone.isNotEmpty
+                            ? '+63${ChefAccount.normalizePhone(item.phone)}'
+                            : 'No phone');
 
                     return Container(
                       padding: const EdgeInsets.symmetric(
@@ -727,6 +728,166 @@ class _ManageChefsSheet extends ConsumerWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  static Future<void> openInviteGmailDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final emailCtrl = TextEditingController();
+    final nameCtrl = TextEditingController();
+    String selectedRole = 'chef'; // 'admin' | 'chef' | 'voter'
+    String? errorText;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+          ),
+          title: const Text(
+            'Invite via Gmail',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Assign a role to a Gmail address. When they sign in with Google, they will automatically get this role.',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  style: const TextStyle(color: AppColors.textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: 'Gmail Address',
+                    hintText: 'name@gmail.com',
+                    prefixIcon: Icon(Icons.mail_outline_rounded, size: 18),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nameCtrl,
+                  style: const TextStyle(color: AppColors.textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: 'Display Name (optional)',
+                    hintText: 'e.g. Ta Jaq',
+                    prefixIcon: Icon(Icons.person_outline_rounded, size: 18),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Role',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'chef', label: Text('Chef')),
+                    ButtonSegment(value: 'voter', label: Text('Member')),
+                  ],
+                  selected: {selectedRole},
+                  onSelectionChanged: (s) =>
+                      setDialogState(() => selectedRole = s.first),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorText!,
+                    style: const TextStyle(
+                      color: AppColors.danger,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.of(dialogCtx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final email = emailCtrl.text.trim().toLowerCase();
+                      if (email.isEmpty || !email.contains('@')) {
+                        setDialogState(
+                            () => errorText = 'Enter a valid Gmail address.');
+                        return;
+                      }
+                      setDialogState(() {
+                        saving = true;
+                        errorText = null;
+                      });
+                      try {
+                        final displayName = nameCtrl.text.trim().isNotEmpty
+                            ? nameCtrl.text.trim()
+                            : email.split('@').first;
+                        final account = ChefAccount(
+                          id: 'invite_$email',
+                          name: displayName,
+                          email: email,
+                          pin: '',
+                          isAdmin: selectedRole == 'admin',
+                          role: selectedRole,
+                          isActive: true,
+                        );
+                        await ref
+                            .read(firestoreServiceProvider)
+                            .saveChef(account);
+                        if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+                        if (context.mounted) {
+                          final roleName =
+                              selectedRole == 'chef' ? 'Chef' : 'Member';
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Invited $email as $roleName'),
+                              backgroundColor: const Color(0xFF10B981),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          saving = false;
+                          errorText = 'Could not save invite: $e';
+                        });
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Save Invite'),
+            ),
+          ],
         ),
       ),
     );
@@ -1139,123 +1300,6 @@ class _TimeInCardState extends State<_TimeInCard> {
   }
 }
 
-class _SwitchUserDropdown extends ConsumerWidget {
-  const _SwitchUserDropdown();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final activeChef = ref.watch(activeChefProvider);
-    final chefsAsync = ref.watch(allChefsStreamProvider);
-    final chefs = (chefsAsync.valueOrNull ?? ChefAccount.defaultChefs)
-        .where((c) => c.isActive)
-        .toList();
-
-    return PopupMenuButton<String>(
-      color: const Color(0xFF222546),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFF4A5399), width: 1),
-      ),
-      onSelected: (value) async {
-        if (value == '__google__') {
-          await ref.read(sessionServiceProvider).clearSession();
-          try {
-            await FirebaseAuth.instance.signOut();
-          } catch (_) {}
-          ref.read(clockInCompletedProvider.notifier).state = false;
-          ref.read(activeChefProvider.notifier).state = null;
-          ref.read(navIndexProvider.notifier).state = 0;
-          if (context.mounted) {
-            Navigator.of(context).popUntil((r) => r.isFirst);
-          }
-          return;
-        }
-        final picked = chefs.where((c) => c.id == value).firstOrNull;
-        if (picked != null) {
-          ref.read(activeChefProvider.notifier).state = picked;
-          if (context.mounted && Navigator.of(context).canPop()) {
-            Navigator.of(context).pop();
-          }
-        }
-      },
-      itemBuilder: (_) => [
-        for (final c in chefs)
-          PopupMenuItem<String>(
-            value: c.id,
-            child: Row(
-              children: [
-                Icon(
-                  c.id == activeChef?.id
-                      ? Icons.check_circle_rounded
-                      : Icons.person_outline_rounded,
-                  size: 16,
-                  color: c.id == activeChef?.id
-                      ? const Color(0xFF7C8BFF)
-                      : Colors.white70,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  c.name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        const PopupMenuDivider(),
-        const PopupMenuItem<String>(
-          value: '__google__',
-          child: Row(
-            children: [
-              Icon(Icons.switch_account_rounded,
-                  size: 16, color: Color(0xFF7C8BFF)),
-              SizedBox(width: 8),
-              Text(
-                'Switch Google Account',
-                style: TextStyle(
-                  color: Color(0xFF7C8BFF),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFF181A33),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFF3A3F73)),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Switch User',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            SizedBox(width: 6),
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              color: Color(0xFF7C8BFF),
-              size: 18,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// "Meal & Shift History" row plus this month's two stat tiles.
 class _ActivitySection extends ConsumerWidget {
   final ChefAccount chef;
@@ -1368,14 +1412,16 @@ class _ActivitySection extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  _statTile('$mealsThisMonth', 'Meals cooked this month'),
-                  const SizedBox(width: 10),
-                  _statTile('$daysThisMonth', 'Days clocked in'),
-                ],
-              ),
+              if (!(chef.isAdmin || chef.role == 'admin')) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    _statTile('$mealsThisMonth', 'Meals cooked this month'),
+                    const SizedBox(width: 10),
+                    _statTile('$daysThisMonth', 'Days clocked in'),
+                  ],
+                ),
+              ],
             ],
           );
         },

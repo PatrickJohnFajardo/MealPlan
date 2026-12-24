@@ -246,6 +246,29 @@ class FirestoreService {
     return null;
   }
 
+  /// Looks up a chef/household/member account or pending Gmail invite by email.
+  Future<ChefAccount?> getChefByEmail(String email) async {
+    final normalized = email.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    try {
+      final inviteDoc =
+          await _db.collection('chefs').doc('invite_$normalized').get();
+      if (inviteDoc.exists && inviteDoc.data() != null) {
+        return ChefAccount.fromFirestore(inviteDoc.data()!, inviteDoc.id);
+      }
+      final query = await _db
+          .collection('chefs')
+          .where('email', isEqualTo: normalized)
+          .limit(1)
+          .get();
+      if (query.docs.isNotEmpty) {
+        return ChefAccount.fromFirestore(
+            query.docs.first.data(), query.docs.first.id);
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// Saves or updates a chef account in Firestore.
   Future<void> saveChef(ChefAccount chef) async {
     await _db

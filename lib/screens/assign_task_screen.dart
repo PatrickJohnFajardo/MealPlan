@@ -584,16 +584,16 @@ class _AssignTaskScreenState extends ConsumerState<AssignTaskScreen> {
       child: Row(
         children: [
           tab(
-            'Recurring',
-            Icons.repeat_rounded,
-            _isRecurring,
-            () => setState(() => _isRecurring = true),
-          ),
-          tab(
             'One-Time',
-            Icons.calendar_today_outlined,
+            Icons.event_available_outlined,
             !_isRecurring,
             () => setState(() => _isRecurring = false),
+          ),
+          tab(
+            'Recurring',
+            Icons.sync_rounded,
+            _isRecurring,
+            () => setState(() => _isRecurring = true),
           ),
         ],
       ),

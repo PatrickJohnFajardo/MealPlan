@@ -113,6 +113,15 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
 
   static const _vipAdminEmails = <String>{
     'jherichorapizc.vipscaleph@gmail.com',
+    'jherichorapizc.vipscalepg@gmail.com',
+  };
+
+  static const _householdHelperEmails = <String>{
+    'pamittanalyzzamae27@gmail.com',
+  };
+
+  static const _memberEmails = <String>{
+    'lorenzochrisjay17@gmail.com',
   };
 
   Future<void> _completeSignIn(User user) async {
@@ -121,27 +130,60 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
         : (user.email?.split('@').first ?? 'Chef');
     final emailLower = (user.email ?? '').trim().toLowerCase();
     final isVipEmail = _vipAdminEmails.contains(emailLower);
+    final isHelperEmail = _householdHelperEmails.contains(emailLower);
+    final isMemberEmail = _memberEmails.contains(emailLower);
 
     final firestore = ref.read(firestoreServiceProvider);
     ChefAccount? existing = await firestore.getChefById(user.uid);
+    final invited = await firestore.getChefByEmail(emailLower);
+
+    final defaultRole = isVipEmail
+        ? 'admin'
+        : isHelperEmail
+            ? 'chef'
+            : isMemberEmail
+                ? 'voter'
+                : (invited?.role ?? 'voter');
+    final defaultIsAdmin =
+        isVipEmail || (!isHelperEmail && !isMemberEmail && (invited?.isAdmin ?? false));
 
     final baseChef = existing ??
         ChefAccount(
           id: user.uid,
-          name: displayName,
+          name: (invited != null && invited.name.trim().isNotEmpty)
+              ? invited.name.trim()
+              : displayName,
+          email: emailLower,
           phone: user.phoneNumber ?? '',
           pin: '',
-          isAdmin: isVipEmail,
-          role: isVipEmail ? 'admin' : 'voter',
-          isActive: true,
+          isAdmin: defaultIsAdmin,
+          role: defaultRole,
+          isActive: invited?.isActive ?? true,
           firebaseUid: user.uid,
         );
-    final chef = isVipEmail
-        ? baseChef.copyWith(isAdmin: true, role: 'admin')
-        : baseChef;
 
-    // Persist new Household Member (voter) accounts to Firestore so RBAC rules apply
-    if (existing == null && !isVipEmail) {
+    final ChefAccount chef;
+    if (isVipEmail) {
+      chef = baseChef.copyWith(isAdmin: true, role: 'admin', email: emailLower);
+    } else if (isHelperEmail) {
+      chef = baseChef.copyWith(isAdmin: false, role: 'chef', email: emailLower);
+    } else if (isMemberEmail) {
+      chef = baseChef.copyWith(isAdmin: false, role: 'voter', email: emailLower);
+    } else if (invited != null) {
+      chef = baseChef.copyWith(
+        isAdmin: invited.isAdmin,
+        role: invited.role,
+        email: emailLower,
+      );
+    } else {
+      chef = baseChef.copyWith(email: emailLower);
+    }
+
+    // Persist new accounts or role updates to Firestore so RBAC rules apply
+    final roleChanged = existing == null ||
+        existing.role != chef.role ||
+        existing.isAdmin != chef.isAdmin;
+    if (roleChanged) {
       try {
         await firestore.saveChef(chef);
       } catch (_) {}
@@ -416,25 +458,10 @@ class _LoginHeroState extends State<_LoginHero>
           final bobY = wave * -7.0;
           final scaleX = 1.0 - (wave * 0.014);
           final scaleY = 1.0 + (wave * 0.020);
-          final glowAlpha = (0.85 + 0.15 * wave).clamp(0.0, 1.0);
 
           return Stack(
             clipBehavior: Clip.none,
             children: [
-              Positioned.fill(
-                child: Opacity(
-                  opacity: glowAlpha,
-                  child: const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: Alignment(0, 0.1),
-                        radius: 0.64,
-                        colors: [Color(0xFF3A3D6B), Color(0x00181A33)],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
               for (final e in _embers)
                 _at(
                   e.x,

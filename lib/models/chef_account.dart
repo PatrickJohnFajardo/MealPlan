@@ -1,6 +1,7 @@
 class ChefAccount {
   final String id;
   final String name;
+  final String email;
   final String phone;
   final String pin;
   final String password;
@@ -15,6 +16,7 @@ class ChefAccount {
   const ChefAccount({
     required this.id,
     required this.name,
+    this.email = '',
     this.phone = '',
     required this.pin,
     this.password = '',
@@ -137,6 +139,7 @@ class ChefAccount {
   ChefAccount copyWith({
     String? id,
     String? name,
+    String? email,
     String? phone,
     String? pin,
     String? password,
@@ -151,6 +154,7 @@ class ChefAccount {
     return ChefAccount(
       id: id ?? this.id,
       name: name ?? this.name,
+      email: email ?? this.email,
       phone: phone ?? this.phone,
       pin: pin ?? this.pin,
       password: password ?? this.password,
@@ -169,6 +173,7 @@ class ChefAccount {
     return {
       'id': id,
       'name': name,
+      if (email.isNotEmpty) 'email': email.trim().toLowerCase(),
       'phone': phone,
       'pin': pin,
       'password': password,
@@ -196,6 +201,7 @@ class ChefAccount {
     return ChefAccount(
       id: resolvedId,
       name: resolvedName,
+      email: (data['email'] as String?)?.trim().toLowerCase() ?? '',
       phone: data['phone']?.toString() ?? '',
       pin: data['pin']?.toString() ?? '1111',
       password: data['password']?.toString() ?? '',

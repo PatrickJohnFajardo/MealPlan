@@ -112,7 +112,13 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.mainDish is string
         && request.resource.data.mainDish.size() > 0;
-      allow update, delete: if isKitchenStaff();
+      allow update: if isKitchenStaff() || (
+        isSignedIn()
+        && request.resource.data.get('lockSource', '') == 'majority_auto_lock'
+        && request.resource.data.mainDish is string
+        && request.resource.data.mainDish.size() > 0
+      );
+      allow delete: if isKitchenStaff();
     }
 
     // -------------------------------------------------------------------

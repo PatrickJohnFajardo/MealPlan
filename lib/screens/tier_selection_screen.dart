@@ -3,10 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../models/household_member.dart';
 import '../models/meal_plan.dart';
+import '../models/meal_slot.dart';
 import '../models/plan_tier.dart';
-import '../models/user_vote.dart';
 import '../providers/notification_provider.dart';
-import '../providers/providers.dart';
+import '../providers/providers.dart' as app_providers;
+import '../providers/providers.dart' hide selectedMealSlotProvider;
 import '../theme/app_theme.dart';
 import '../widgets/flame_mascot.dart';
 import '../widgets/meal_loading_animation.dart';
@@ -26,7 +27,6 @@ class TierSelectionScreen extends ConsumerWidget {
 
   static const _navy = Color(0xFF181A33);
   static const _periwinkle = Color(0xFF7C8BFF);
-  static const _periwinkleMuted = Color(0xFF8E95B8);
   static const _navyBorder = Color(0xFF7C8BFF);
   static const _cardBorder = Color(0xFFEAEAF2);
   static const _softFill = Color(0xFFEEEDF6);
@@ -35,9 +35,7 @@ class TierSelectionScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plansAsync = ref.watch(todayAllMealPlansProvider);
-    final votesAsync = ref.watch(todayVotesProvider);
     final membersAsync = ref.watch(householdMembersProvider);
-    final todayVotes = votesAsync.valueOrNull ?? const <UserVote>[];
     final members = membersAsync.valueOrNull ?? const <HouseholdMember>[];
     final mealSlot = ref.watch(selectedMealSlotProvider);
     final cookingStatus = ref.watch(activeCookingStatusProvider);
@@ -57,7 +55,11 @@ class TierSelectionScreen extends ConsumerWidget {
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: plansAsync.when(
                   data: (planMap) {
-                    final lockedPlans = planMap.values.whereType<MealPlan>();
+                    final lockedPlans =
+                        planMap.values.whereType<MealPlan>().toList()
+                          ..sort((a, b) => b.lockedAt.compareTo(a.lockedAt));
+                    final activePlan =
+                        lockedPlans.isEmpty ? null : lockedPlans.first;
                     return ListView(
                       padding: const EdgeInsets.fromLTRB(20, 24, 20, 112),
                       children: [
@@ -104,11 +106,8 @@ class TierSelectionScreen extends ConsumerWidget {
                           context: context,
                           ref: ref,
                           mealSlot: mealSlot,
-                          lockedDish: lockedPlans.isEmpty
-                              ? null
-                              : lockedPlans.first.mainDish,
+                          activePlan: activePlan,
                           cookingStatus: cookingStatus,
-                          todayVotes: todayVotes,
                           members: members,
                         ),
                       ],
@@ -379,12 +378,22 @@ class TierSelectionScreen extends ConsumerWidget {
       PlanTier.premium => Icons.workspace_premium_outlined,
     };
 
+    final isLocked = plan != null;
+    final isVotedWinner = isLocked &&
+        (plan.lockSource == LockSource.majorityAutoLock ||
+            plan.lockSource == LockSource.cutoffAutoLock);
+
     return SmoothTapScale(
       child: Material(
         color: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: _cardBorder, width: 1.2),
+          side: BorderSide(
+            color: isLocked
+                ? AppColors.success.withValues(alpha: 0.45)
+                : _cardBorder,
+            width: isLocked ? 1.4 : 1.2,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -430,13 +439,18 @@ class TierSelectionScreen extends ConsumerWidget {
                       Text(
                         plan == null
                             ? 'No meal locked in yet'
-                            : '${_titleCase(plan.mainDish)} · ${_titleCase(plan.sideDishDisplay)}',
+                            : (isVotedWinner
+                                ? 'Voted · ${_titleCase(plan.mainDish)}'
+                                : (plan.hasSide
+                                    ? '${_titleCase(plan.mainDish)} · ${_titleCase(plan.sideDishDisplay)}'
+                                    : _titleCase(plan.mainDish))),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: _bodySubtext,
+                        style: TextStyle(
+                          color: isLocked ? AppColors.success : _bodySubtext,
                           fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                          fontWeight:
+                              isLocked ? FontWeight.w600 : FontWeight.w500,
                         ),
                       ),
                     ],
@@ -447,11 +461,16 @@ class TierSelectionScreen extends ConsumerWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: _softFill,
+                    color: isLocked
+                        ? AppColors.success.withValues(alpha: 0.14)
+                        : _softFill,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.casino_outlined,
-                      color: _navy, size: 19),
+                  child: Icon(
+                    isLocked ? Icons.lock_rounded : Icons.casino_outlined,
+                    color: isLocked ? AppColors.success : _navy,
+                    size: 19,
+                  ),
                 ),
               ],
             ),
@@ -465,9 +484,8 @@ class TierSelectionScreen extends ConsumerWidget {
     required BuildContext context,
     required WidgetRef ref,
     required String mealSlot,
-    required String? lockedDish,
+    required MealPlan? activePlan,
     required String cookingStatus,
-    required List<UserVote> todayVotes,
     required List<HouseholdMember> members,
   }) {
     final chef = ref.watch(activeChefProvider);
@@ -478,24 +496,39 @@ class TierSelectionScreen extends ConsumerWidget {
     final headcountText =
         members.isNotEmpty ? ' · $headcount eating $mealSlot' : '';
 
-    String leadingDish = 'Nominated Dish';
-    final counts = <String, int>{};
-    for (final v in todayVotes) {
-      final dish = v.selectedDishName.trim();
-      if (dish.isNotEmpty) counts[dish] = (counts[dish] ?? 0) + 1;
-    }
-    if (counts.isNotEmpty) {
-      leadingDish =
-          counts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
-    }
+    final lockedDish = activePlan?.mainDish;
+    final effectiveStatus = activePlan == null
+        ? cookingStatus
+        : switch (activePlan.kitchenStatus) {
+            KitchenStatus.cooking => 'cooking',
+            KitchenStatus.ready || KitchenStatus.served => 'ready',
+            KitchenStatus.pending => cookingStatus == 'cooking' || cookingStatus == 'ready'
+                ? cookingStatus
+                : 'requested',
+          };
 
     Future<void> setStatus(String status) async {
       ref.read(activeCookingStatusProvider.notifier).state = status;
-      await ref.read(firestoreServiceProvider).updateTodayCookingStatus(
-            cookingStatus: status,
-            mealSlot: mealSlot,
-            chefName: chefName,
-          );
+      final firestore = ref.read(firestoreServiceProvider);
+      if (activePlan != null) {
+        final nextKitchen = status == 'ready'
+            ? KitchenStatus.ready
+            : (status == 'cooking'
+                ? KitchenStatus.cooking
+                : KitchenStatus.pending);
+        await firestore.updateKitchenStatus(
+          date: activePlan.date,
+          tier: activePlan.tier,
+          mealSlot: activePlan.mealSlot,
+          docId: activePlan.resolvedId,
+          status: nextKitchen,
+        );
+      }
+      await firestore.updateTodayCookingStatus(
+        cookingStatus: status,
+        mealSlot: mealSlot,
+        chefName: chefName,
+      );
     }
 
     String badgeLabel;
@@ -505,15 +538,15 @@ class TierSelectionScreen extends ConsumerWidget {
     VoidCallback? onTap;
 
     if (lockedDish != null) {
-      if (cookingStatus == 'ready') {
+      if (effectiveStatus == 'ready') {
         badgeLabel = 'Ready to Serve';
         badgeIcon = Icons.check_circle_outline_rounded;
         title = '${_titleCase(lockedDish)} is Ready';
         subtitle = 'Household has been notified$headcountText.';
-      } else if (cookingStatus == 'cooking') {
+      } else if (effectiveStatus == 'cooking') {
         badgeLabel = 'In Progress';
         title = '${_titleCase(lockedDish)} is Cooking';
-        subtitle = '$mealSlot preparation is underway.';
+        subtitle = '$mealSlot preparation is underway$headcountText.';
         onTap = () async {
           final confirmed = await showDialog<bool>(
             context: context,
@@ -539,24 +572,10 @@ class TierSelectionScreen extends ConsumerWidget {
         subtitle = 'Tap here when you start cooking$headcountText.';
         onTap = () => setStatus('cooking');
       }
-    } else if (todayVotes.isNotEmpty) {
-      final total = todayVotes.length;
-      badgeLabel = 'Live Voting · $total ${total == 1 ? 'vote' : 'votes'}';
-      badgeIcon = Icons.how_to_vote_rounded;
-      title = 'Leading: $leadingDish';
-      subtitle = 'Tap to see voters, allergens & lock winner$headcountText';
-      onTap = () => _showVotesAndAllergensSheet(
-            context,
-            ref,
-            todayVotes,
-            leadingDish: leadingDish,
-            mealSlot: mealSlot,
-            chefName: chefName,
-          );
     } else {
       badgeLabel = 'Pending';
       title = 'No active kitchen request';
-      subtitle = 'Lock in a $mealSlot meal tier above to start cooking.';
+      subtitle = 'Waiting for members to decide or roll a $mealSlot tier above$headcountText.';
     }
 
     return InkWell(
@@ -615,262 +634,6 @@ class TierSelectionScreen extends ConsumerWidget {
     );
   }
 
-  void _showVotesAndAllergensSheet(
-    BuildContext context,
-    WidgetRef ref,
-    List<UserVote> votes, {
-    required String leadingDish,
-    required String mealSlot,
-    required String chefName,
-  }) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Center(
-        heightFactor: 1.0,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-            ),
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 44,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFD1D5DB),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Household Votes & Allergens',
-                                style: TextStyle(
-                                  color: _navy,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${votes.length} ${votes.length == 1 ? 'member' : 'members'} voted today',
-                                style: const TextStyle(
-                                  color: _bodySubtext,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Material(
-                          color: const Color(0xFFF4F5FA),
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () => Navigator.of(ctx).pop(),
-                            child: const SizedBox(
-                              width: 36,
-                              height: 36,
-                              child: Icon(
-                                Icons.close_rounded,
-                                color: _bodySubtext,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: votes.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (_, index) {
-                          final v = votes[index];
-                          final initial = v.userName.trim().isNotEmpty
-                              ? v.userName.trim()[0].toUpperCase()
-                              : '?';
-                          return Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: _navy,
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 38,
-                                      height: 38,
-                                      decoration: const BoxDecoration(
-                                        color: _periwinkle,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: Text(
-                                        initial,
-                                        style: const TextStyle(
-                                          color: _navy,
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            v.userName,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            'Voted: ${v.selectedDishName}',
-                                            style: const TextStyle(
-                                              color: _periwinkleMuted,
-                                              fontSize: 12.5,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                if (v.allergens.isNotEmpty)
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 6,
-                                    children: [
-                                      for (final allergen in v.allergens)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFF47252B),
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                            border: Border.all(
-                                              color: const Color(0xFFEF4444)
-                                                  .withValues(alpha: 0.6),
-                                            ),
-                                          ),
-                                          child: Text(
-                                            '⚠ $allergen',
-                                            style: const TextStyle(
-                                              color: Color(0xFFFCA5A5),
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  )
-                                else
-                                  const Text(
-                                    'No allergens reported',
-                                    style: TextStyle(
-                                      color: _periwinkleMuted,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                if (v.chefNote.isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.08),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      'Chef Note: ${v.chefNote}',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12.5,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _navy,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                      onPressed: () async {
-                        await ref
-                            .read(firestoreServiceProvider)
-                            .closeTodayVotingAndLockWinner(
-                              winningDishName: leadingDish,
-                              chefName: chefName,
-                              mealSlot: mealSlot,
-                            );
-                        ref.invalidate(todayAllMealPlansProvider);
-                        if (ctx.mounted) Navigator.of(ctx).pop();
-                      },
-                      icon: const Icon(Icons.lock_rounded, size: 18),
-                      label: Text(
-                        'Close Voting & Lock "$leadingDish"',
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildMealSlotToggle(WidgetRef ref, String mealSlot) {
     Widget segment(String label, IconData icon) {
       final selected = mealSlot == label;
@@ -878,8 +641,11 @@ class TierSelectionScreen extends ConsumerWidget {
       return Expanded(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () =>
-              ref.read(selectedMealSlotProvider.notifier).state = label,
+          onTap: () {
+            ref.read(selectedMealSlotProvider.notifier).state = label;
+            ref.read(app_providers.selectedMealSlotProvider.notifier).state =
+                label == 'Dinner' ? MealSlot.dinner : MealSlot.lunch;
+          },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,

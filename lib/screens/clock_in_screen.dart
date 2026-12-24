@@ -200,7 +200,8 @@ class _ClockInScreenState extends ConsumerState<ClockInScreen>
                                   child: FlameMascot(
                                     assetPath: 'assets/images/mascot_clockin.png',
                                     size: 195,
-                                    showGlow: true,
+                                    showGlow: false,
+                                    floating: true,
                                     state: _submitting
                                         ? MascotState.loading
                                         : MascotState.idle,

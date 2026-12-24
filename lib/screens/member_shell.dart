@@ -5,7 +5,10 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../models/chef_account.dart';
 import '../models/dish.dart';
+import '../models/meal_plan.dart';
+import '../models/meal_slot.dart';
 import '../models/plan_tier.dart';
+import '../models/voting_session.dart';
 import '../providers/providers.dart';
 import '../widgets/smooth_motion.dart';
 import 'notification_screen.dart';
@@ -95,8 +98,7 @@ class _MemberShellState extends ConsumerState<MemberShell> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    _selectedDate = DateTime(now.year, now.month, now.day)
-        .add(const Duration(days: 1));
+    _selectedDate = DateTime(now.year, now.month, now.day);
   }
 
   @override
@@ -170,6 +172,7 @@ class _MemberShellState extends ConsumerState<MemberShell> {
       await _castVote(dateKey, optionId, clean);
       _suggestCtrl.clear();
       if (!mounted) return;
+      setState(() => _tabIndex = 1);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Added "$clean" to ${_relativeDateLabel(_selectedDate)}'),
@@ -198,6 +201,17 @@ class _MemberShellState extends ConsumerState<MemberShell> {
     final newOptionRef = sessionRef.collection('options').doc(optionId);
 
     try {
+      final eligibleVoters = await ref
+          .read(firestoreServiceProvider)
+          .computeEligibleVoterCount(
+            date: dateKey,
+            mealSlot: MealSlot.lunch,
+            householdId: account.householdId,
+          );
+      final threshold = VotingSession.computeMajorityThreshold(eligibleVoters);
+      bool autoLockedNow = false;
+      String lockedTierName = 'Standard';
+
       await db.runTransaction((tx) async {
         final prevVoteSnap = await tx.get(voteRef);
         final prevOptionId = prevVoteSnap.data()?['optionId'] as String?;
@@ -217,10 +231,16 @@ class _MemberShellState extends ConsumerState<MemberShell> {
         }
 
         final newOptSnap = await tx.get(newOptionRef);
+        int newVoteCount = 1;
+        PlanTier optionTier = PlanTier.standard;
         if (newOptSnap.exists) {
-          final currentCount =
-              (newOptSnap.data()?['voteCount'] as num?)?.toInt() ?? 0;
-          tx.update(newOptionRef, {'voteCount': currentCount + 1});
+          final optData = newOptSnap.data() ?? const <String, dynamic>{};
+          final currentCount = (optData['voteCount'] as num?)?.toInt() ?? 0;
+          newVoteCount = currentCount + 1;
+          optionTier = PlanTier.fromString(
+            (optData['tier'] as String?) ?? 'standard',
+          );
+          tx.update(newOptionRef, {'voteCount': newVoteCount});
         }
 
         tx.set(
@@ -230,11 +250,72 @@ class _MemberShellState extends ConsumerState<MemberShell> {
             'userName': account.name,
             'optionId': optionId,
             'dishName': dishName,
+            'selectedDishId': optionId,
+            'selectedDishName': dishName,
+            'selectedDishType': 'poll',
             'votedAt': FieldValue.serverTimestamp(),
           },
           SetOptions(merge: true),
         );
+
+        // Auto-lock the winning dish into the matching Meal Tier on Chef side
+        // once members reach majority.
+        if (newVoteCount >= threshold) {
+          final now = DateTime.now();
+          final winDocId = MealPlan.buildDocId(
+            date: dateKey,
+            mealSlot: MealSlot.lunch,
+            tier: optionTier,
+          );
+          final plan = MealPlan(
+            id: winDocId,
+            date: dateKey,
+            mealSlot: MealSlot.lunch,
+            tier: optionTier,
+            householdId: account.householdId,
+            mainDish: dishName,
+            sideDish: '',
+            mainFamily: dishName,
+            chefName: 'Members Vote',
+            kitchenStatus: KitchenStatus.pending,
+            lockSource: LockSource.majorityAutoLock,
+            lockedAt: now,
+          );
+          tx.set(
+            db.collection('winning_meals').doc(winDocId),
+            {
+              ...plan.toFirestore(),
+              'cookingStatus': 'requested',
+              'createdAt': FieldValue.serverTimestamp(),
+            },
+            SetOptions(merge: true),
+          );
+          tx.set(
+            sessionRef,
+            {
+              'status': 'locked',
+              'closedAt': Timestamp.fromDate(now),
+              'winningOptionId': optionId,
+              'winningDishName': dishName,
+              'winningTier': optionTier.name,
+              'lockSource': LockSource.majorityAutoLock.firestoreValue,
+            },
+            SetOptions(merge: true),
+          );
+          autoLockedNow = true;
+          lockedTierName = optionTier.displayName;
+        }
       });
+
+      if (autoLockedNow && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '"$dishName" won the vote and auto-locked $lockedTierName for the Chef!',
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -272,12 +353,31 @@ class _MemberShellState extends ConsumerState<MemberShell> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
-                    child: IndexedStack(
-                      index: _tabIndex,
+                    child: Stack(
+                      fit: StackFit.expand,
                       children: [
-                        _buildHomeTab(account, options, myVoteId, dishes),
-                        _buildRequestPoolTab(dateKey, options, myVoteId),
-                        _buildSuggestDishTab(dishes),
+                        for (final entry in <int, Widget>{
+                          0: _buildHomeTab(account, options, myVoteId, dishes),
+                          1: _buildRequestPoolTab(dateKey, options, myVoteId),
+                          2: _buildSuggestDishTab(dishes),
+                        }.entries)
+                          IgnorePointer(
+                            ignoring: _tabIndex != entry.key,
+                            child: AnimatedOpacity(
+                              opacity: _tabIndex == entry.key ? 1.0 : 0.0,
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              child: AnimatedScale(
+                                scale: _tabIndex == entry.key ? 1.0 : 0.985,
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOutCubic,
+                                child: TickerMode(
+                                  enabled: _tabIndex == entry.key,
+                                  child: RepaintBoundary(child: entry.value),
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -289,7 +389,7 @@ class _MemberShellState extends ConsumerState<MemberShell> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: _buildBottomNav(),
+            child: RepaintBoundary(child: _buildBottomNav()),
           ),
         ],
       ),
@@ -319,6 +419,7 @@ class _MemberShellState extends ConsumerState<MemberShell> {
                       'assets/images/chomp_mascot.png',
                       width: 34,
                       height: 34,
+                      fit: BoxFit.contain,
                       errorBuilder: (_, __, ___) => const CircleAvatar(
                         radius: 17,
                         backgroundColor: _indigo,
@@ -328,13 +429,22 @@ class _MemberShellState extends ConsumerState<MemberShell> {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: Align(
+                          key: ValueKey<String>(title),
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -445,9 +555,19 @@ class _MemberShellState extends ConsumerState<MemberShell> {
               children: [
                 Row(
                   children: [
-                    const Text(
-                      "Tomorrow's Request Pool",
-                      style: TextStyle(
+                    Text(
+                      () {
+                        final now = DateTime.now();
+                        final today = DateTime(now.year, now.month, now.day);
+                        final diff = DateTime(_selectedDate.year,
+                                _selectedDate.month, _selectedDate.day)
+                            .difference(today)
+                            .inDays;
+                        if (diff == 0) return "Today's Request Pool";
+                        if (diff == 1) return "Tomorrow's Request Pool";
+                        return 'Request Pool';
+                      }(),
+                      style: const TextStyle(
                         color: _bgNavy,
                         fontSize: 14.5,
                         fontWeight: FontWeight.w800,
@@ -975,24 +1095,29 @@ class _MemberShellState extends ConsumerState<MemberShell> {
                 ),
               ),
               const SizedBox(width: 8),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: _indigo,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 14,
+              SmoothTapScale(
+                enabled: !_isSubmitting,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _indigo,
+                    foregroundColor: Colors.white,
+                    splashFactory: NoSplash.splashFactory,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 14,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                  onPressed: _isSubmitting
+                      ? null
+                      : () => _suggestDish(_suggestCtrl.text),
+                  child: const Text(
+                    'Add',
+                    style:
+                        TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                   ),
-                ),
-                onPressed: _isSubmitting
-                    ? null
-                    : () => _suggestDish(_suggestCtrl.text),
-                child: const Text(
-                  'Add',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -1085,22 +1210,26 @@ class _MemberShellState extends ConsumerState<MemberShell> {
                 ),
               ),
               const Spacer(),
-              SizedBox(
-                height: 30,
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _indigo,
-                    side: const BorderSide(color: _cardBorder),
-                    padding: EdgeInsets.zero,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+              SmoothTapScale(
+                child: SizedBox(
+                  height: 30,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _indigo,
+                      side: const BorderSide(color: _cardBorder),
+                      padding: EdgeInsets.zero,
+                      splashFactory: NoSplash.splashFactory,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
-                  ),
-                  onPressed: () =>
-                      _suggestDish(dish.name, tier: primaryTier.name),
-                  child: const Text(
-                    '+ Suggest',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                    onPressed: () =>
+                        _suggestDish(dish.name, tier: primaryTier.name),
+                    child: const Text(
+                      '+ Suggest',
+                      style:
+                          TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
               ),
@@ -1155,36 +1284,39 @@ class _MemberShellState extends ConsumerState<MemberShell> {
             final isSelected = d.year == _selectedDate.year &&
                 d.month == _selectedDate.month &&
                 d.day == _selectedDate.day;
-            return GestureDetector(
-              onTap: () => setState(() => _selectedDate = d),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                width: 44,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? _bgNavy : Colors.transparent,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      DateFormat('EEE').format(d),
-                      style: TextStyle(
-                        color: isSelected ? Colors.white70 : _mutedText,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+            return SmoothTapScale(
+              child: GestureDetector(
+                onTap: () => setState(() => _selectedDate = d),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  width: 44,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isSelected ? _bgNavy : Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        DateFormat('EEE').format(d),
+                        style: TextStyle(
+                          color: isSelected ? Colors.white70 : _mutedText,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${d.day}',
-                      style: TextStyle(
-                        color: isSelected ? Colors.white : _bgNavy,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                      const SizedBox(height: 4),
+                      Text(
+                        '${d.day}',
+                        style: TextStyle(
+                          color: isSelected ? Colors.white : _bgNavy,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
@@ -1231,20 +1363,24 @@ class _MemberShellState extends ConsumerState<MemberShell> {
 
   Widget _navItem(int index, IconData icon) {
     final selected = _tabIndex == index;
-    return GestureDetector(
-      onTap: () => setState(() => _tabIndex = index),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: selected ? _indigo : Colors.transparent,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
-          icon,
-          color: selected ? Colors.white : Colors.white.withValues(alpha: 0.72),
-          size: 20,
+    return SmoothTapScale(
+      child: GestureDetector(
+        onTap: () => setState(() => _tabIndex = index),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: selected ? _indigo : Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Icon(
+            icon,
+            color:
+                selected ? Colors.white : Colors.white.withValues(alpha: 0.72),
+            size: 20,
+          ),
         ),
       ),
     );

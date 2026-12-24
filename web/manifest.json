@@ -1,11 +1,11 @@
 {
-    "name": "Foodie",
-    "short_name": "Foodie",
+    "name": "Chomp",
+    "short_name": "Chomp",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#070607",
-    "theme_color": "#FF7A00",
-    "description": "Foodie - Meal Planning & Menu Management App",
+    "background_color": "#181A33",
+    "theme_color": "#463FD6",
+    "description": "Chomp - Meal Planning & Household App",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

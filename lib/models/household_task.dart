@@ -53,6 +53,10 @@ class HouseholdTask {
     switch (iconKey) {
       case 'trash':
         return LucideIcons.trash2;
+      case 'cart':
+        return LucideIcons.shoppingCart;
+      case 'bill':
+        return LucideIcons.receiptText;
       case 'water':
         return LucideIcons.droplet;
       case 'medicine':
@@ -67,6 +71,8 @@ class HouseholdTask {
   static String inferIconKey(String title) {
     final lower = title.toLowerCase();
     if (lower.contains('trash') || lower.contains('garbage')) return 'trash';
+    if (lower.contains('grocer') || lower.contains('buy') || lower.contains('market')) return 'cart';
+    if (lower.contains('bill') || lower.contains('pay') || lower.contains('electric')) return 'bill';
     if (lower.contains('water') || lower.contains('refill')) return 'water';
     if (lower.contains('med') || lower.contains('vitamin')) return 'medicine';
     if (lower.contains('wipe') ||

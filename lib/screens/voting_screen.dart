@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/dish.dart';
 import '../models/meal_plan.dart';
+import '../models/meal_slot.dart';
 import '../models/plan_tier.dart';
 import '../providers/providers.dart' hide selectedMealSlotProvider;
 import '../theme/app_theme.dart';
@@ -35,6 +36,9 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
     final activeTier = widget.initialTier ??
         ref.watch(selectedTierProvider) ??
         PlanTier.standard;
+    final mealSlotLabel = ref.watch(selectedMealSlotProvider);
+    final activeSlot =
+        mealSlotLabel == 'Dinner' ? MealSlot.dinner : MealSlot.lunch;
     final activeChef = ref.watch(activeChefProvider);
     final chefName = activeChef?.name ?? 'CHEF';
 
@@ -70,6 +74,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
             future: firestore.getMealPlan(
               date: firestore.todayString,
               tier: activeTier,
+              mealSlot: activeSlot,
             ),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting &&
@@ -78,6 +83,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
               }
               _initializePlanner(
                 tier: activeTier,
+                mealSlot: activeSlot,
                 eligible: eligible,
                 chefName: chefName,
                 existingPlan: snapshot.data,
@@ -92,6 +98,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
 
   void _initializePlanner({
     required PlanTier tier,
+    required MealSlot mealSlot,
     required List<Dish> eligible,
     required String chefName,
     MealPlan? existingPlan,
@@ -104,6 +111,7 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
       final notifier = ref.read(votingProvider.notifier);
       notifier.initializeForTier(
         tier: tier,
+        mealSlot: mealSlot,
         eligibleDishes: eligible,
         chefName: chefName,
         existingPlan: existingPlan,
@@ -664,7 +672,17 @@ class _VotingScreenState extends ConsumerState<VotingScreen> {
                           ),
                         ),
 
-                        if (votingState.lockedByOther) ...[
+                        if (votingState.savedPlan?.lockSource ==
+                                LockSource.majorityAutoLock ||
+                            votingState.savedPlan?.lockSource ==
+                                LockSource.cutoffAutoLock) ...[
+                          const SizedBox(height: 10),
+                          const AppBadge(
+                            label: 'Auto-locked by member vote',
+                            color: AppColors.success,
+                            icon: Icons.how_to_vote_rounded,
+                          ),
+                        ] else if (votingState.lockedByOther) ...[
                           const SizedBox(height: 10),
                           const AppBadge(
                             label: 'Locked in from another device',
