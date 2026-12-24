@@ -113,17 +113,14 @@ class _ChefLoginScreenState extends ConsumerState<ChefLoginScreen> {
 
   static const _vipAdminEmails = <String>{
     'jherichorapizc.vipscaleph@gmail.com',
-    'jherichorapizc.vipscalepg@gmail.com',
     'iru.xfnite@gmail.com',
   };
 
   static const _householdHelperEmails = <String>{
-    'pamittanalyzzamae27@gmail.com',
     'lia.xfnite@gmail.com',
   };
 
   static const _memberEmails = <String>{
-    'lorenzochrisjay17@gmail.com',
     'vipscaleblueprint@gmail.com',
   };
 
